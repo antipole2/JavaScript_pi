@@ -159,7 +159,8 @@ int JavaScript_pi::Init(void)
             WANTS_PREFERENCES |
             WANTS_ONPAINT_VIEWPORT |
             WANTS_KEYBOARD_EVENTS |
-            WANTS_MOUSE_EVENTS
+            WANTS_MOUSE_EVENTS |
+            WANTS_PRESHUTDOWN_HOOK
             );
 }
 
@@ -256,6 +257,13 @@ TRACE(123456, "In KeyboardEventHook");
     return false;
     }
 #endif
+
+void JavaScript_pi::PreShutdownHook(){	// advanced notice OCPN about to shut down
+	// shut down any running scripts to give them time deal with any outstanding events
+    for (auto* pConsole : m_consoles){	// for each console
+    	if (pConsole->isBusy()) pConsole->wrapUp(STOPPED);	// this will call any onClose handler
+    	}
+	}
 
 void JavaScript_pi::OnToolbarToolCallback(int id){
     void JSlexit(wxStyledTextCtrl* pane);
@@ -652,6 +660,7 @@ void JavaScript_pi::OnContextMenuItemCallbackExt(int menuID, std::string identif
     }
 
 void JavaScript_pi::SetPluginMessage(wxString &message_id, wxString &message_body) {
+	TRACE(6758, wxString::Format("SetMessage got id %s body %s", message_id, message_body));
 	// do we have it already?
 //	auto it = std::find(m_messages.begin(), m_messages.end(), message_id);	// this works for all except Bullseye. Instead use lamda
 	auto it = std::find_if(
@@ -665,8 +674,16 @@ void JavaScript_pi::SetPluginMessage(wxString &message_id, wxString &message_bod
 		auto it = std::lower_bound(m_messages.begin(), m_messages.end(), message_id);
 		m_messages.insert(it, message_id);
 		}
-	m_lastMessage.message_id = message_id;	// remember this message
-	m_lastMessage.message_body = message_body;
+	bool isEcho = false;
+	if ((message_id == m_lastMessageSent.message_id) &&  (message_body == m_lastMessageSent.message_body)){
+		// this is the echo of the last sent message - to ignore
+		isEcho = true;
+		}		
+	m_lastMessageSent.message_id = wxEmptyString;	// forget it now
+	m_lastMessageSent.message_body = wxEmptyString;
+	if (isEcho) return;		// ignore
+	m_lastMessageSet.message_id = message_id;	// remember this message
+	m_lastMessageSet.message_body = message_body;
     if (message_id == "OpenCPN Config"){
         // capture this while we can
         TRACE(15, "Captured openCPNConfig");
@@ -676,7 +693,8 @@ void JavaScript_pi::SetPluginMessage(wxString &message_id, wxString &message_bod
     
 bool JavaScript_pi::MouseEventHook(wxMouseEvent &event){    // handle mouse event
     void JSduk_start_exec_timeout(Console);
-    void  JSduk_clear_exec_timeout(Console);   
+    void  JSduk_clear_exec_timeout(Console);  
+    m_mouseEventCount++; 
     if (!m_SetActive.test(CB_MOUSE_EVENTS)) return false;	// nothing to do so do not hang around and say we did not handle it
     m_SetActive.set(CB_MOUSE_EVENTS, false);	// will be set true if any console waiting for these events
     bool passThrough = false; // whether we pass the event through to OPCPN
@@ -687,18 +705,6 @@ bool JavaScript_pi::MouseEventHook(wxMouseEvent &event){    // handle mouse even
         for (unsigned int i = 0; i < pConsole->mCallbacks.size(); i++){ // work through all callback entries
         	std::shared_ptr<callbackEntry> pEntry = pConsole->mCallbacks[i];
         	if (pEntry->type == CB_MOUSE_EVENTS){ // this one may be for us
-/*        	TRACE(98765, wxString::Format("type=%d count=%d "
-       "LD=%s LU=%s RD=%s RU=%s "
-       "LDC=%s RDC=%s\n",
-       static_cast<int>(event.GetEventType()),
-       event.GetClickCount(),
-       event.LeftDown()  ? "true" : "false",
-       event.LeftUp()    ? "true" : "false",
-       event.RightDown() ? "true" : "false",
-       event.RightUp()   ? "true" : "false",
-       event.LeftDClick()  ? "true" : "false",
-       event.RightDClick() ? "true" : "false"));
-*/
         	    m_SetActive.set(CB_MOUSE_EVENTS, true);       	    
         		int eventTypes = 0;
          		if (event.LeftDown()) eventTypes |= static_cast<int>(JsMouseEvent::LeftDown);
@@ -739,21 +745,27 @@ bool JavaScript_pi::MouseEventHook(wxMouseEvent &event){    // handle mouse even
 					duk_push_boolean(ctx, event.LeftDClick());		// 6th
 					duk_push_boolean(ctx, event.RightDClick());		// 7th
 										
-                                                  				
-					if (!pEntry->persistant) pConsole->mCallbacks.erase(pConsole->mCallbacks.begin() + i--);	// NB i decremented so that next is not missed by shuffle
+					if (!pEntry->persistant) pConsole->mCallbacks.erase(pConsole->mCallbacks.begin() + i--);	// NB i decremented so that next is not missed by shuffle                                                  				
 					// the above simple remove is OK as this type of entry does not have dependents	
-//					pConsole->mWaitingCached = false;
-					Completions outcome = pConsole->executeCallableNargs(pEntry->func_heapptr, 7);	// four objects on stack
+					Completions outcome = pConsole->executeCallableNargs(pEntry->func_heapptr, 7);	// seven objects on stack
+					if (pConsole->m_boolean == -1){	// handler returned false - rejecting this event
+						// we may need to put the entry back if it was erased
+						if (!pEntry->persistant){
+							pConsole->mCallbacks.insert(pConsole->mCallbacks.begin() + ++i, pEntry);
+							if (outcome == DONE) outcome = MORETODO;
+							}                                        				
+						passThrough = true;	// force so OCPN sees it
+						}
 					if (!pConsole->isBusy()){
 						pConsole->wrapUp(outcome);
-						break;
 						}
 					}
         		}
         	}
         }   // end for this console
+    m_mouseEventCount--;
     if (!consumed) return false;	// Nothing matched so always pass through regardless  
-	return (passThrough ? false:true);		// if any console asked for it to be passed through, do so.
+	return (passThrough ? false:true);		// if any console asked for it to be passed throughen or declined event, do so.
     }
 
 #include "toolsDialogImp.h"

@@ -47,19 +47,21 @@ typedef enum FileOptions{
     MUST_NOT_EXIST
 } FileOptions;
 
-// declare completion states
+// declare completion states after JavaScript code has run
 // These must agree with statusesToString() in functions.cpp
 typedef enum Completions {
     HAD_ERROR,  // avoid 'ERROR' - conflicts with "ERROR" defined in "wingdi.h", a Windows file
-    TIMEOUT,
-    DONE,
-    INEXIT,
-    STOPPED,
-    MORETODO,
-    INMAIN,
-    TOCHAIN,
-    CLOSED,
-    CLOSING,    // needing to stop but unable to release ctx yet
+    TIMEOUT,	//Execution has timed out
+    DONE,		// All done - no callbacks outstanding
+    INEXIT,		// Has entered onExit execution
+    STOPPED,	// script stopped by Stop button or because plugin is closing.  May yet run onExit
+    MORETODO,	// script completed but there is more to do, such as callbacks
+    INMAIN,		// main script is executing
+    TOCHAIN,	// script ending by having executed a call tochainScript 
+    CLOSED,		// script is stopped and context can be released
+    CLOSING,    // needing to stop but not yet safe to release ctx yet
+    CLEANING_UP, // in clearCallbacks - inhibit part of custom deleter
+    EXECUTING,	// executing JavaScript code
     Completions_count
     } Completions;
 typedef std::bitset<Completions_count> status_t;
@@ -144,6 +146,7 @@ public:
     void OnToolbarToolCallback(int id);
     void OnContextMenuItemCallbackExt(int menuID, std::string identifier, std::string objectType, double lat, double lon);
     void SetCursorLatLon(double lat, double lon);
+    void PreShutdownHook();
 
 //  Optional plugin overrides
     void SetColorScheme(PI_ColorScheme cs);
@@ -181,7 +184,9 @@ public:
     bool			m_floatOnParent {true};	//set the wxSTAY_ON_TOP style for windows
     bool			m_ODready {false};		// true if OpenDraw ready
     wxString		m_ODconfigString {""};		//	The OD config received in initial response
-    ocpnMessage		m_lastMessage;		// last message through set method.
+    ocpnMessage		m_lastMessageSet;		// last message received by set method.
+    ocpnMessage		m_lastMessageSent;	// last message sent
+    unsigned		m_mouseEventCount {0};	//  number of mouse events being processed - must not delete handlers if > 0
     setActive_t		m_SetActive;			// status bits for optimising handling of plugin callbacks
     std::vector<wxString> m_messages;		// vector of messages received
     // API 121 stuff

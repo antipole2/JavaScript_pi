@@ -208,7 +208,6 @@ public:
     bool        mWaitingCached = true; // true if mWaiting valid cached state
     bool        mWaiting {false};       // true if waiting for something
     bool        mRunningMain {false}; // true while main is running
-    bool        mJSrunning {false}; // true while any JS code is running
     bool        mscriptToBeRun {false};   // true if script to be run because it was chained
     status_t    mStatus;     // the status of this process
     
@@ -235,7 +234,8 @@ public:
     
     // result handling - can be made explicit by scriptResult or stopScript
     bool        m_explicitResult;    // true if using explicit result
-    wxString    m_result {wxEmptyString};   // the result if explici
+    wxString    m_result {wxEmptyString};   // the result if explicit
+    int			m_boolean;			// what callback returned 0 nothing, -1 false, +1 true
 
     Brief       mBrief;         		// brief for this console
     
@@ -413,6 +413,7 @@ public:
 		mStatus = 0;
 		mWaitingCached = false;
 		m_explicitResult = false;
+		m_boolean = 0;
 		m_result = wxEmptyString;
 		m_time_to_allocate = 1000;   //default time allocation (msecs)
 		mModalCount = 0;
@@ -458,6 +459,11 @@ public:
    
 	   TRACE(3, this->mConsoleName + "->run() entered");
 	   if (script == wxEmptyString) return HAD_ERROR;  // ignore
+	   if (mStatus[EXECUTING]) {	// should never be - but let's check
+        	message(STYLE_RED, "Attempting to compile while other code running - report");
+			return HAD_ERROR;
+        	}
+
 	   script = JScleanString(script);
 	   consoleReset();
 	   mpCtx = duk_create_heap(NULL, NULL, NULL, NULL, fatal_error_handler);  // create the Duktape context
@@ -470,9 +476,11 @@ public:
 	   run_button->SetLabel(_("Stop"));
 	   mRunningMain = true;
 	   duk_push_string(mpCtx, script.mb_str());   // load the script
+	   mStatus.set(EXECUTING);
 	   startTimeout();
 	   duk_int_t dukOutcome = duk_peval(mpCtx);    // run code **** this is where it all happens ****
 	   clearTimeout();
+	   mStatus.reset(EXECUTING);
 	   mRunningMain = false;
 	   outcome = afterwards(dukOutcome);
       TRACE(4, wxString::Format("%s->run() completed with outcome %d",mConsoleName, outcome ));
@@ -505,9 +513,20 @@ public:
         duk_context *ctx = mpCtx;
         TRACE(8236, wxString::Format("Entered executeCallableNargs with nargs %i\n", nargs) + findConsoleByCtx(ctx)->dukDump());
         if (mStatus.test(HAD_ERROR)){ // an error has been thrown elsewhere and duktape has unwound etc.
-        	return(HAD_ERROR);	// don't try and call the handler
+        	return HAD_ERROR;	// don't try and call the handler
         	}
-        duk_push_heapptr(mpCtx, heapptr);
+        if (mStatus[EXECUTING]) {	// should never be - but let's check
+        	prep_for_throw(mpCtx, "executeCallableNarges called while other code running - report");
+			duk_throw(mpCtx);
+        	}
+        if (mStatus[INEXIT] || mStatus[STOPPED] || mStatus[CLOSING] || mStatus[TOCHAIN]){
+        	// should not be but possible if event already triggered
+        	// do not execute the callback
+        	return STOPPED;
+        	}
+        if (ctx == nullptr) return CLOSED;	// clearly cannot execute the code - it is no more
+        // ready to try
+        duk_push_heapptr(ctx, heapptr);
         TRACE(8236, wxString::Format("Pushed heapptr\n") + findConsoleByCtx(ctx)->dukDump());
         if (!duk_is_callable(mpCtx, -1)) {
         	message(STYLE_RED, "Callback error - no longer callable");
@@ -519,9 +538,11 @@ public:
         for (int i = nargs; i > 0; i--, pos--) duk_swap(ctx, pos, pos-1);
         TRACE(8236, "Before call " + dukDump());
         mWaitingCached = false;
+        mStatus.set(EXECUTING);
         startTimeout();
         duk_outcome = duk_pcall(ctx, nargs);   // call with nargs 
         clearTimeout();
+        mStatus.reset(EXECUTING);
         TRACE(8236, "After call " + dukDump() + _("Result is ") + ((duk_outcome == DUK_EXEC_SUCCESS)?"success":"error"));
 		return(afterwards(duk_outcome));
 		}
@@ -578,8 +599,10 @@ public:
 		void operator()(callbackEntry* p) const {
 			TRACE(987, wxString::Format("callbackEntry %d deletion for CB_CONTEXT_MENU", p->id));
 			RemoveCanvasContextMenuItem(p->id);	
-			// clean submenu entries
-			if (p->func_heapptr == nullptr) {
+			// Clean submenu entries.  This is safe if only one parent entry has already been found.
+			// But if the whole vector is being cleared, do not do the sub-entries - they will be cleared anyway
+			//  and we must not mess with the vector under the feet of the .clear
+			if ((p->func_heapptr == nullptr) && !self->mStatus.test(CLEANING_UP)) {
 				std::shared_ptr<callbackEntry> waste;
 				for (auto id : p->subMenuIDs) waste = self->getCallbackEntry(id, true);
 				}
@@ -628,7 +651,8 @@ public:
 	std::shared_ptr<callbackEntry>getCallbackEntry(int id, bool forceErase){
 		// given a callback id, returns the entry.
 		// If the entry is not persistant, it is removed.
-		// If forceErase true, it is removed regardless.		
+		// If forceErase true, it is removed regardless.	
+		TRACE(987, wxString::Format("getCallbackEntry called with id %d", id));	
 		for (auto it = mCallbacks.begin(); it != mCallbacks.end(); ++it) {
 			auto& pEntry = *it;	
 			if (pEntry && pEntry->id == id) {
@@ -656,8 +680,14 @@ public:
 				TRACE(987, wxString::Format("getCallbackEntryByType matched entry with id %d pEntry->persistant is %s  forceErase is %s",
 					pEntry->id, (pEntry->persistant)?"true":"false", forceErase?"true":"false"));
 				if (!pEntry->persistant || forceErase) {
-					mCallbacks.erase(it);
+/*				
+					if ((pEntry->type == CB_MOUSE_EVENTS) && (pJavaScript_pi->m_mouseEventCount > 0)){
+						// dare not delete the mouse event handler while a mouse event is incomplete
+						;}
+					else mCallbacks.erase(it);
+*/
 					}
+				mCallbacks.erase(it);
 				return result;
 				}
 			else it++;
@@ -678,6 +708,7 @@ public:
 		}
 		
 	void clearCallbacks(){// clears all reasons a console might be called back
+		mStatus.set(CLEANING_UP); // inhibit aspects of custom deleters
 		// first, stop with any timers
 		std::shared_ptr<callbackEntry> pEntry;
 		for (auto it = mCallbacks.cbegin(); it < mCallbacks.cend(); ++it){
@@ -706,14 +737,12 @@ public:
         if (m_time_to_allocate > 0) m_pcall_endtime =  wxGetUTCTimeMillis() + m_time_to_allocate;
         else m_pcall_endtime = 0;
         mStatus.reset(TIMEOUT);
-        mJSrunning = true;
         pConsoleBeingTimed = this;
         }
     
     void clearTimeout() {   // to cancel the timeout
         extern Console* pConsoleBeingTimed;
         m_pcall_endtime = 0;
-        mJSrunning = false;
         pConsoleBeingTimed = nullptr;
         }
     
@@ -770,12 +799,20 @@ public:
 		if (dukOutcome != DUK_EXEC_SUCCESS){ // a real error
 			mStatus.set(HAD_ERROR);
 			return HAD_ERROR;	
-			}
-		
+			}		
 		mWaitingCached = false;   // now we are past those cases, get a re-check
-	   result = duk_to_string(mpCtx, 0);
-	   if (!m_explicitResult) m_result = result; // for when not explicit result
+		
+		// script result handling
+		if (duk_is_boolean(mpCtx, 0)){	// test if script returned a boolean result
+			m_boolean = duk_get_boolean(mpCtx, 0) ? 1 : -1;
+			}
+		else{
+			m_boolean = 0;
+	   		result = duk_to_string(mpCtx, 0);
+	   		if (!m_explicitResult) m_result = result; // for when not explicit result
+	   		}
 	   duk_pop(mpCtx);  // pop result
+	   
 	   outcome = DONE; // starting assumption
    
 	   if (isWaiting()){ // if script set up call-backs with nominated functions, check they exist
@@ -797,8 +834,10 @@ public:
         auto cleanup = [this](){	// this used in many places in this function, so define here
         	TRACE(4, wxString::Format("In cleanup have mpCtx  %s",(mpCtx != nullptr)?"true":"false"));
             clearCallbacks();
-			if (mpCtx) duk_destroy_heap(mpCtx);
-			mpCtx = nullptr;
+			if (mpCtx){}{
+				duk_destroy_heap(mpCtx);
+				mpCtx = nullptr;
+				}
         	};
         mStatus.reset(MORETODO);
         mStatus.set(reason);
@@ -880,18 +919,26 @@ public:
 					else m_versionControl = "{}";	// play safe - if no _versionControl set as undefined
 					duk_pop(mpCtx);
 					}
+				cleanup();
+/*
 				TRACE(66, mConsoleName + "->wrapUp() destroying ctx");
 				duk_destroy_heap(mpCtx);
 				mpCtx = nullptr;
+*/
 				}
             TRACE(0, "------------------ Console " + mConsoleName + " wrapped up");
 			}
 		cleanup();
 		if (isBusy())	message(STYLE_RED, wxString::Format("%s->wrapUpWorks() logic error - isBusy() true", mConsoleName));
 		// now for the result
-		if (!this->m_explicitResult && this->m_result == wxEmptyString)this->m_result = "undefined";
-		if (!this->m_explicitResult || this->m_result != wxEmptyString)
-		this->message(STYLE_BLUE, _("result: ") + this->m_result);
+		if (this->m_explicitResult && this->m_result == wxEmptyString){
+			// result suppressed altogether - do nothing here
+			}
+		else {	// we are to display a result
+			if (!this->m_explicitResult && this->m_result == wxEmptyString) this->m_result = "undefined";
+			if (!this->m_explicitResult || this->m_result != wxEmptyString)
+				this->message(STYLE_BLUE, _("result: ") + this->m_result);
+			}
         if (reason == TOCHAIN){  // a new script will have been loaded to chain to and any brief set
             TRACE(4, wxString::Format("%s->wrapUpWorks() chaining",mConsoleName));
             mStatus.reset(TOCHAIN);        
@@ -1241,6 +1288,7 @@ public:
         dump += "m_exitHandler:\t" + ((m_exitHandler != nullptr)?_("set"):_("not set")) + "\n";
         dump += "m_explicitResult:\t\t" + (m_explicitResult?_("true"):_("false")) + "\n";
         dump += "m_result:\t\t\t" + m_result + "\n";
+        dump += wxString::Format("m_boolean:\t\t\t%d\n", m_boolean);
         dump += "mscriptToBeRun:\t" + (this->mscriptToBeRun?_("true"):_("false")) + "\n";
         dump += wxString::Format("Inter-console callback mBrief.callbackId: %d\tmBrief.ConsoleNameToCallback: %s\n", mBrief.callbackId, mBrief.ConsoleNameToCallback);
         if (mBrief.hasBrief){

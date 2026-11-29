@@ -87,19 +87,36 @@ wxString js_formOutput(duk_context *ctx){
     nargs = duk_get_top(ctx);
 //   MAYBE_DUK_DUMP
     for(int i = 0; i<nargs; i++){
+    	TRACE(345, wxString::Format("Arg %i is type %i", i, duk_get_type(ctx, i)));
         switch (duk_int_t type = duk_get_type(ctx, i)){
             case DUK_TYPE_STRING:
+            	output += duk_to_string(ctx,i);  // mangles º character on Windows!
+            	break;
             case DUK_TYPE_NUMBER:
-                output += duk_to_string(ctx,i);  // mangles º character on Windows!
+            	if (duk_is_nan(ctx, i)) output += "<NaN>";
+            	else {
+            		wxString number = duk_to_string(ctx,i);  // mangles º character on Windows!
+            		if (number == "Infinity") number = "<infinity>";
+            		output += number;
+            		}
                 break;
             case DUK_TYPE_BOOLEAN:
                 output += ((duk_to_boolean(ctx,i) == 1) ? "true":"false");
                 break;
             case DUK_TYPE_OBJECT:
-                duk_json_encode(ctx, i);
-                output += duk_to_string(ctx,i);
+            	if (duk_is_ecmascript_function(ctx, i)){
+            		output += "<func>";
+            		duk_get_prop_string(ctx, i, "name");
+            		output += duk_get_string(ctx, -1);
+            		duk_pop(ctx);
+            		}
+            	else {
+  	              duk_json_encode(ctx, i);
+ 	               output += duk_to_string(ctx,i);
+ 	               }
                 break;
             case DUK_TYPE_NULL:
+            	output += "<null>";
 				break;
             case DUK_TYPE_UNDEFINED:
                 findConsoleByCtx(ctx)->prep_for_throw(ctx, "output - arg " + to_string(i) + " is undefined");
@@ -256,6 +273,13 @@ static duk_ret_t duk_log(duk_context *ctx) {   // log message
     return (result);
     }
     
+static duk_ret_t argsToString(duk_context *ctx){	// script access to this function
+	wxString result = js_formOutput(ctx);
+	duk_pop_n(ctx, duk_get_top(ctx));
+	duk_push_string(ctx, result);
+	return 1;
+	}
+    
 void onMessageButton(wxCommandEvent & event)
 	{
 	jsButton* button = wxDynamicCast(event.GetEventObject(), jsButton);
@@ -335,8 +359,10 @@ static duk_ret_t duk_message(duk_context *ctx) {   // show modal dialogue
     		pConsole->mStatus.set(CLOSING); // note special case
     		// now fall through to get out
         case wxID_CANCEL:
-            pConsole->prep_for_throw(ctx, "messageBox cancelled");
-            duk_throw(ctx);
+            answer = 0;
+            break;
+//            pConsole->prep_for_throw(ctx, "messageBox cancelled");
+//            duk_throw(ctx);
         case wxID_OK:
             answer = 1;
             break;
@@ -1301,6 +1327,11 @@ static duk_ret_t socketSend(duk_context *ctx){
 	duk_push_number(ctx, sentCount);
 	return 1;
 	}
+	
+static duk_ret_t collectGarbage(duk_context *ctx){
+	duk_gc(ctx, DUK_GC_COMPACT);
+	return 0;
+	}
 	   
 void duk_extensions_init(duk_context *ctx, Console* pConsole) {
     duk_idx_t duk_push_c_function(duk_context *ctx, duk_c_function func, duk_idx_t nargs);
@@ -1339,6 +1370,10 @@ void duk_extensions_init(duk_context *ctx, Console* pConsole) {
     
     duk_push_string(ctx, "printLog");
     duk_push_c_function(ctx, duk_log, DUK_VARARGS /*variable number of arguments*/);
+    duk_def_prop(ctx, -3, DUK_DEFPROP_HAVE_VALUE | DUK_DEFPROP_SET_WRITABLE | DUK_DEFPROP_SET_CONFIGURABLE);
+    
+     duk_push_string(ctx, "argsToString");
+    duk_push_c_function(ctx, argsToString, DUK_VARARGS /*variable number of arguments*/);
     duk_def_prop(ctx, -3, DUK_DEFPROP_HAVE_VALUE | DUK_DEFPROP_SET_WRITABLE | DUK_DEFPROP_SET_CONFIGURABLE);
 
     duk_push_string(ctx, "alert");
@@ -1482,6 +1517,11 @@ void duk_extensions_init(duk_context *ctx, Console* pConsole) {
     duk_push_string(ctx, "socketSend");
     duk_push_c_function(ctx, socketSend, DUK_VARARGS /* variable arguments*/);
     duk_def_prop(ctx, -3, DUK_DEFPROP_HAVE_VALUE | DUK_DEFPROP_SET_WRITABLE | DUK_DEFPROP_SET_CONFIGURABLE);
+    
+    duk_push_string(ctx, "collectGarbage");
+    duk_push_c_function(ctx, collectGarbage, 0 /* arguments*/);
+    duk_def_prop(ctx, -3, DUK_DEFPROP_HAVE_VALUE | DUK_DEFPROP_SET_WRITABLE | DUK_DEFPROP_SET_CONFIGURABLE);
+
        
 	// set up the _remember variable
 	// the JSON string could be invalid - need to catch any error	

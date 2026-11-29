@@ -49,10 +49,15 @@ Console* findConsoleByCtx(duk_context *ctx){ // given a duktape context, return 
 void cancelCallbackPerCtx(duk_context *ctx, Console* pConsole, CallbackType type, wxString callbackName	){
 	// handle cancelling of callback via API
 	// user's request on stack or if no argument cancel all of type
-	// returns success true unless a specified id cannot be found.
+	// returns
+	// true if entry found and cancelled or ll entries cancelled by type
+	// false if entry could not be found
+	// array of ids if that was requested
 	void throwErrorByCtx(duk_context *ctx, wxString message);	
 	duk_idx_t nargs = duk_get_top(ctx);   // number of arguments in call
+	bool success = false;
 	if ((nargs == 1) && (wxString(duk_get_string(ctx, 0)).IsSameAs("?"))){ // return all ids as an array
+		duk_pop(ctx);
 		duk_idx_t arr_idx = duk_push_array(ctx);
 		duk_idx_t i = 0;
 		for (auto it = pConsole->mCallbacks.begin(); it != pConsole->mCallbacks.end(); ++it) {
@@ -60,7 +65,7 @@ void cancelCallbackPerCtx(duk_context *ctx, Console* pConsole, CallbackType type
 				duk_push_int(ctx, (*it)->id);
 				duk_put_prop_index(ctx, arr_idx, i++);
 				}
-			}
+			}		
 		return;
 		}
 	else if (
@@ -68,26 +73,24 @@ void cancelCallbackPerCtx(duk_context *ctx, Console* pConsole, CallbackType type
 		std::shared_ptr<callbackEntry> pEntry;
 		do {
 			pEntry = pConsole->getCallbackEntryByType(type, true);	// force deletion
-			if (pEntry) {TRACE(987, wxString::Format("cancelCallbackPerCtx cancelling id %d", pEntry->id));}
-			else {TRACE(987, "cancelCallbackPerCtx failed to match by type");}
-			} while (pEntry);		
+			if (pEntry){
+				TRACE(987, wxString::Format("cancelCallbackPerCtx cancelling entry %d of type %d", pEntry->id, type));
+				success= true;
+				}
+			} while (pEntry);
+			if (!success) TRACE(987, wxString::Format("cancelCallbackPerCtx by type %s failed to match any", type));
 		}
 	else if (nargs == 1){	// cancel this id
 		int id = duk_get_int(ctx, 0);
-		duk_pop(ctx);
 		auto pEntry = pConsole->getCallbackEntry(id, true);	// force deletion
-		if (!pEntry) duk_push_boolean(ctx, false);
-		else {
-			duk_push_boolean(ctx, true);
-			}
-		return;
+		if (pEntry) success = true;
 		}
 	else {
 		throwErrorByCtx(ctx, "Cancel " + callbackName + " callbacks has invalid call");
 		return;	// this never executed - here to suppress compiler warning about result unused
 		}
 	duk_pop_n(ctx, nargs);
-	duk_push_boolean(ctx, true);
+	duk_push_boolean(ctx, success);
 	}
 
 bool isURLfileString(wxString fileString){
@@ -259,7 +262,7 @@ wxString resolveFileName(wxString inputName, Console* pConsole, int mode){
     // if it is badly formed or other error returns error message else empty string
     // checks existence according to mode
     if ((mode < 0) || (mode > 4)) {
-    		pConsole->prep_for_throw(pConsole->mpCtx, "resolveFileNaame invalid mode");
+    		pConsole->prep_for_throw(pConsole->mpCtx, "resolveFileName invalid mode");
     		duk_throw(pConsole->mpCtx);
     		}
 	if ((inputName.substr(0, 6) == "https:")|| (inputName.substr(0, 5) == "http:")){ 	// If URL, don't do anything
@@ -454,7 +457,10 @@ wxString statusesToString(status_t mStatus){
         (mStatus.test(INMAIN)?_("INMAIN "):_("")) +
         (mStatus.test(TOCHAIN)?_("TOCHAIN "):_("")) +
         (mStatus.test(CLOSED)?_("CLOSED "):_("")) +
-        (mStatus.test(CLOSING)?_("CLOSING "):_(""))
+        (mStatus.test(CLOSING)?_("CLOSING "):_("")) +
+        (mStatus.test(CLEANING_UP)?_("CLEANING_UP "):_("")) +
+        (mStatus.test(EXECUTING)?_("EXECUTING "):_(""))
+        
         );
     if (result == wxEmptyString) result = "(no status)";
     return result;

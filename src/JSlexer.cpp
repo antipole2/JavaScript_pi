@@ -105,6 +105,8 @@ void JSlexit(wxStyledTextCtrl* pane){  // lex the script window
             toClipboard\
             fromClipboard\
             cleanString\
+            argsToString\
+            collectGarbage\
             NMEA0183checksum\
             OCPNpushNMEA0183\
             OCPNpushNMEA2kSentence\

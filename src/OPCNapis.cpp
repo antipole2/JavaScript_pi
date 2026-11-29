@@ -566,12 +566,10 @@ static void onActiveLegGuts(duk_context *ctx, bool persistance){
 		std::shared_ptr<callbackEntry> pEntry = pConsole->newCallbackEntry(CB_ACTIVELEG);
 		pEntry->persistant = persistance;
 		pEntry->func_heapptr = duk_get_heapptr(ctx, 0);
-//		pConsole->mCallbacks.push_back(pEntry);
 		pConsole->mWaitingCached = false;
 		duk_pop(ctx);
 		duk_push_number(ctx, pEntry->id);
 		pJavaScript_pi->m_SetActive.set(CB_ACTIVELEG, true);
-		return;
 		}
 	else cancelCallbackPerCtx(ctx, pConsole, CB_ACTIVELEG, "OCPNonActiveLeg");
 	}
@@ -613,24 +611,24 @@ static void onContextMenuGuts(duk_context *ctx, wxString menuType, bool persista
 		pEntry->_MENU_NAME = menuName;
 		wxMenu dummy_menu;
 		pEntry->pmenuItem = new wxMenuItem(&dummy_menu, -1, menuName);
-		TRACE(765, wxString::Format("About to call AddCanvasContextMenuItemExt menuType:'%s'", menuType));
+		TRACE(987, wxString::Format("About to call AddCanvasContextMenuItemExt menuType:'%s'", menuType));
 		pEntry->id = AddCanvasContextMenuItemExt(pEntry->pmenuItem, pJavaScript_pi, (std::string)menuType);
 		pConsole->mWaitingCached = false;
-		TRACE(765, "Finishing onContextMenu");
+		TRACE(987, "Finishing onContextMenu");
 		duk_pop_n(ctx, nargs);
-		duk_push_number(ctx, pEntry->id);
-		return;
+		duk_push_int(ctx, pEntry->id);
+		TRACE(987, "Stack on return is: " + pConsole->dukDump( ));
     	}
     else if ((duk_is_object(ctx, 0)) && ((nargs == 2) || (nargs == 3))){  //sub menu?
     	wxString mainName = duk_get_string(ctx, 1);	// main menu name
     	wxString argument = wxEmptyString;	
     	if (nargs == 3) argument = duk_get_string(ctx, 2);	// argument, if any
-    	TRACE(654, wxString::Format("Point 0: %s", dukdump_to_string(ctx)));
+//    	TRACE(987, wxString::Format("Point 0: %s", dukdump_to_string(ctx)));
     	if (!duk_get_prop_literal(ctx, 0, "subMenu")){
     		pConsole->prep_for_throw(ctx, "OCPNonContextMenu first argument not subMenu");
 			duk_throw(ctx);
 			}
-		TRACE(654, wxString::Format("Point 1: %s", dukdump_to_string(ctx)));
+//		TRACE(987, wxString::Format("Point 1: %s", dukdump_to_string(ctx)));
 		if (!duk_is_array(ctx, -1)){
 			pConsole->prep_for_throw(ctx, "OCPNonContextMenu subMenu not an array");
 			duk_throw(ctx);
@@ -655,7 +653,7 @@ static void onContextMenuGuts(duk_context *ctx, wxString menuType, bool persista
 			pSubEntry->persistant = persistance;
 			// indenting here is stack level!
 			duk_get_prop_index(ctx, -1, (unsigned int) i);
-				TRACE(654, wxString::Format("Point 5: %s", dukdump_to_string(ctx)));
+//				TRACE(987, wxString::Format("Point 5: %s", dukdump_to_string(ctx)));
 				duk_get_prop_literal(ctx, -1, "menuName");
 					TRACE(654, wxString::Format("Point 6: %s", dukdump_to_string(ctx)));
 					menuName = duk_get_string(ctx, -1);
@@ -674,7 +672,7 @@ static void onContextMenuGuts(duk_context *ctx, wxString menuType, bool persista
 			}
 		pEntry->pmenuItem->SetSubMenu(subMenu);	
 		pConsole->mWaitingCached = false;
-		TRACE(765, "Finishing onContextMenu");
+		TRACE(987, "Finishing onContextMenu");
 		duk_pop_n(ctx, nargs);
 		duk_push_number(ctx, pEntry->id);
 		return;
@@ -977,7 +975,7 @@ static duk_ret_t sendMessage(duk_context *ctx) {  // sends message to OpenCPN
     wxString message_id = wxString(duk_to_string(ctx,0));
     duk_pop(ctx);
     message_id.Trim();
-    TRACE(4975, "sendMessage: "+ message_id);
+    TRACE(6758, "sendMessage: "+ message_id);
     if (message_id == "OCPN_DRAW_PI"){  // Let's check that OpenDraw is enabled - have we seen it?
     	auto it = std::find(pJavaScript_pi->m_messages.begin(),pJavaScript_pi->m_messages.end(), "OCPN_DRAW_PI_READY_FOR_REQUESTS");
 		if (it == pJavaScript_pi->m_messages.end()) {	// not matched
@@ -985,15 +983,17 @@ static duk_ret_t sendMessage(duk_context *ctx) {  // sends message to OpenCPN
 			throwErrorByCtx(ctx, "OCPNsendMessage error: OpenDraw not enabled");
 			}
     	}
-    TRACE(4975, "Sending message " + message_id);
+    TRACE(6758, "Sending message " + message_id);
     TRACE (5, findConsoleByCtx(ctx)->dukDump());
-    pJavaScript_pi->m_lastMessage.message_body = wxEmptyString;	// clear last message received
-    pJavaScript_pi->m_lastMessage.message_id = wxEmptyString;	
+    pJavaScript_pi->m_lastMessageSet.message_body = wxEmptyString;	// clear last message received
+    pJavaScript_pi->m_lastMessageSet.message_id = wxEmptyString;
+    pJavaScript_pi->m_lastMessageSent.message_body = message_body;	// clear last message received
+    pJavaScript_pi->m_lastMessageSent.message_id = message_id;	
     SendPluginMessage(message_id, message_body);
-    TRACE(4975, "sendMessage received id:" + pJavaScript_pi->m_lastMessage.message_id + " body:" +  pJavaScript_pi->m_lastMessage.message_body);
-    if ((pJavaScript_pi->m_lastMessage.message_body == wxEmptyString) || (pJavaScript_pi->m_lastMessage.message_body == message_body))
+    TRACE(6758, "sendMessage received id:" + pJavaScript_pi->m_lastMessageSet.message_id + " body:" +  pJavaScript_pi->m_lastMessageSet.message_body);
+    if ((pJavaScript_pi->m_lastMessageSet.message_body == wxEmptyString) || (pJavaScript_pi->m_lastMessageSet.message_body == message_body))
     	duk_push_boolean(ctx, false); // no immediate reply other than echo
-    else duk_push_string(ctx, pJavaScript_pi->m_lastMessage.message_body); // return any instant response to this one
+    else duk_push_string(ctx, pJavaScript_pi->m_lastMessageSet.message_body); // return any instant response to this one
     return 1;
 	}
 
@@ -1826,7 +1826,8 @@ static duk_ret_t onMouseEventGuts(duk_context *ctx, bool persist) {  // to wait 
 		pEntry->func_heapptr = duk_get_heapptr(ctx, 0);
 		pEntry->persistant = persist;
 		pEntry->_MOUSE_EVENTS = duk_get_int(ctx, 1);
-		if (nargs == 3) pEntry->_MOUSE_EVENT_PASSTHROUGH = duk_get_boolean(ctx, 2);
+		pEntry->_MOUSE_EVENT_PASSTHROUGH = false;	// default
+		if (nargs > 2) pEntry->_MOUSE_EVENT_PASSTHROUGH = duk_get_boolean(ctx, 2);
 		duk_pop_n(ctx, nargs);
 		duk_push_int(ctx, pEntry->id);
 		pJavaScript_pi->m_SetActive.set(CB_MOUSE_EVENTS, true);	// warn handler we are expecting mouse event
