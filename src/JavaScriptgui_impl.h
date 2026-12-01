@@ -669,24 +669,14 @@ public:
 		return nullptr;		// Not found
 		}
 		
-	std::shared_ptr<callbackEntry>getCallbackEntryByType(CallbackType type, bool forceErase){
-		// given a callback type, returns the first matching entry.
-		// If the entry is not persistant, it is removed.
-		// If forceErase true, it is removed regardless.
+	std::shared_ptr<callbackEntry>getCallbackEntryByType(CallbackType type){
+		// given a callback type, return and remove the first matching entry or nullptr if none
 		for (auto it = mCallbacks.begin(); it != mCallbacks.end(); /* ++it */) {
 			auto& pEntry = *it;	
 			if (pEntry && pEntry->type == type) {
 				auto result = pEntry;	// Save the shared_ptr to return
-				TRACE(987, wxString::Format("getCallbackEntryByType matched entry with id %d pEntry->persistant is %s  forceErase is %s",
-					pEntry->id, (pEntry->persistant)?"true":"false", forceErase?"true":"false"));
-				if (!pEntry->persistant || forceErase) {
-/*				
-					if ((pEntry->type == CB_MOUSE_EVENTS) && (pJavaScript_pi->m_mouseEventCount > 0)){
-						// dare not delete the mouse event handler while a mouse event is incomplete
-						;}
-					else mCallbacks.erase(it);
-*/
-					}
+				TRACE(987, wxString::Format("getCallbackEntryByType matched entry with id %d",
+					pEntry->id));
 				mCallbacks.erase(it);
 				return result;
 				}
@@ -992,7 +982,7 @@ public:
             mAlert.position = ToDIP(mAlert.palert->GetPosition()); // remember alert position in DIP
             mAlert.palert->Close();
             mAlert.palert->Destroy();
-            delete mAlert.palert;
+//***            delete mAlert.palert;
             mAlert.palert = nullptr;
             mAlert.alertText = wxEmptyString;
             mWaitingCached = false;

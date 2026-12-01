@@ -72,7 +72,7 @@ void cancelCallbackPerCtx(duk_context *ctx, Console* pConsole, CallbackType type
 		((nargs == 0) || ((nargs == 1) && duk_is_boolean(ctx, 0) && !duk_get_boolean(ctx, 0)))){ // cancel all of this type
 		std::shared_ptr<callbackEntry> pEntry;
 		do {
-			pEntry = pConsole->getCallbackEntryByType(type, true);	// force deletion
+			pEntry = pConsole->getCallbackEntryByType(type);	// force deletion
 			if (pEntry){
 				TRACE(987, wxString::Format("cancelCallbackPerCtx cancelling entry %d of type %d", pEntry->id, type));
 				success= true;

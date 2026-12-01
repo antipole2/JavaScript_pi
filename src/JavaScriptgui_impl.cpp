@@ -249,7 +249,7 @@ void Console::OnClose(wxCloseEvent& event) {
     	if ( IsModifierDown(JS_KEY_MENU)){
     		std::shared_ptr<callbackEntry> pEntry;    		
     		do {
-    		pEntry = getCallbackEntryByType(CB_CLOSE, true);	// force deletion
+    		pEntry = getCallbackEntryByType(CB_CLOSE);	// force deletion
     		if (pEntry){
     			Completions outcome = executeCallableNargs(pEntry->func_heapptr, 0);
 				if (!isBusy()) {
@@ -373,7 +373,7 @@ void Console::HandleNMEA2k(ObservedEvt& ev, int id) {
 	NMEA2000Id nmea2kId(pEntry->_PGN);
 	std::string source = GetN2000Source(nmea2kId, ev);
 	std::vector<uint8_t> payload = GetN2000Payload(nmea2kId, ev);
-	if (payload.size() < 12){
+	if (payload.size() < 13){
 		message(STYLE_RED, wxString::Format("HandleNMEA2K payload too small (%i) - OCPN error", payload.size()));
 		return;
 		}
