@@ -395,6 +395,8 @@ bool JavaScript_pi::LoadConfig(void){
 					newConsole->m_parkedLocation.size = size;
 					newConsole->m_parkedLocation.set = set;                    	
 					}
+				newConsole->mAlert.position.x = alertPosition.x;
+				newConsole->mAlert.position.y = alertPosition.y;				
 				m_consoles.push_back(newConsole);
 				newConsole->m_parked = parked;
 				}
@@ -474,8 +476,9 @@ bool JavaScript_pi::SaveConfig(void){
             wxPoint consolePosition = pConsole->ToDIP(pConsole->GetPosition());
             wxSize  consoleSize = pConsole->ToDIP(pConsole->GetSize());
             wxPoint dialogPosition = pConsole->mDialogPosition;	// already DIP
-            if (pConsole->mAlert.palert != nullptr) pConsole->clearAlert();
-            wxPoint alertPosition = pConsole->mAlert.position;	// already DIP
+//pConsole->            if (pConsole->mAlert.palert != nullptr) pConsole->clearAlert();
+            wxPoint alertPosition =  (pConsole->mAlert.palert) ?
+            	pConsole->ToDIP(pConsole->mAlert.palert->GetPosition()):pConsole->mAlert.position;
             pConf->Write (nameColon + _T ( "Parked" ),   (pConsole->isParked())?"1":"0");	// first in case it has been moved
             pConf->Write (nameColon + _T ( "ConsolePosX" ),   consolePosition.x );
             pConf->Write (nameColon + _T ( "ConsolePosY" ),   consolePosition.y );

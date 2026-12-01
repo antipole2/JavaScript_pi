@@ -80,7 +80,7 @@ tests = [ // test table format
 	{name:"Explicit result stop", functionToUse:loadRunWait, script:"62_explict_result_stopped.js", time:1, result:{type:4, value:"Explicit result"}},
 	{name:"Explicit main callback stop", functionToUse:loadRunWait, script:"64_explicit_main_callback_stop.js", time:3, result:{type:4, value:"Explicit result"}},
 	{name:"Alert", functionToUse:loadRunWait, script:"70_alerts.js", time:20, result:{type:2, value:"Alert OK"}},
-	{name:"Dialogue", functionToUse:loadRunWait, script:"74_dialogue_test.js", time:75, result:{type:4, value:"Dialogue tests good"}},
+	{name:"Dialogue", functionToUse:loadRunWait, script:"74_dialogue_test.js", time:120, result:{type:4, value:"Dialogue tests good"}},
 	{name:"Context menu", functionToUse:loadRunWait, script:"76_contextMenu_test.js", time:60, result:{type:4, value:"OK"}},
 	{name:"onConsoleResult", functionToUse:loadRunWait, script:"81_on_console_result.js", time:2, result:{type:4, value:"onConsoleResult OK"}},
 	{name:"Chain_no_brief", functionToUse:loadRunWait, script:"80_chain_no_brief.js", time:1, result:{type:0, value:"getBrief found no brief"}},

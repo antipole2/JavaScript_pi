@@ -223,21 +223,16 @@ void Console::OnRun( wxCommandEvent& event ) {
     doRunCommand(mBrief);
     }
 
-void Console::OnAutoRun(wxCommandEvent& event){   // Auto run tick box
+void Console::OnAutoRun(wxCommandEvent& event){   // Auto run tick box event
     if (this->auto_run->GetValue()){
         // box has been ticked
         mFileString  = m_fileStringBox->GetValue();
-        if ((   mFileString != "") && wxFileExists(   mFileString /*FilePath*/)){
-            // Have a 'current' file we can auto-run
-            this->m_autoRun = true;
-            }
-        else {
-            this->message(STYLE_RED, wxString("No script loaded to auto-run"));
+        if ((mFileString == "") || !wxFileExists(mFileString /*FilePath*/)){
+            // No 'current' file we can auto-run
+            this->message(STYLE_RED, wxString("Script does not exist as file to auto-run"));
             this->auto_run->SetValue(false);
-            this->m_autoRun = false;
             }
         }
-    else this->m_autoRun = false;
     }
     
 void Console::OnPark( wxCommandEvent& event ){
@@ -252,39 +247,20 @@ void Console::OnClose(wxCloseEvent& event) {
     TRACE(1, "Closing console " + this->mConsoleName + " Can veto is " + (event.CanVeto()?"true":"false"));
     if (event.CanVeto()){	// only if can take control
     	if ( IsModifierDown(JS_KEY_MENU)){
-    		std::shared_ptr<callbackEntry> pEntry;
-    		for (auto it = mCallbacks.begin(); it != mCallbacks.end(); /* ++it */) {
-				pEntry = *it;	
-				if (pEntry && pEntry->type == CB_CLOSE) {
-					mWaitingCached = false;
-					if (!pEntry->persistant) mCallbacks.erase(it);
-					else it++;	// persistant, so move on to next entry
-					Completions outcome = executeCallableNargs(pEntry->func_heapptr, 0);
-					if (!isBusy()) {
-						wrapUp(outcome);
-						return;
-						}
-					continue; // more to do and it now points to next entry so just interate
+    		std::shared_ptr<callbackEntry> pEntry;    		
+    		do {
+    		pEntry = getCallbackEntryByType(CB_CLOSE, true);	// force deletion
+    		if (pEntry){
+    			Completions outcome = executeCallableNargs(pEntry->func_heapptr, 0);
+				if (!isBusy()) {
+					wrapUp(outcome);
+					return;
 					}
-				else {	// not CB_CLOSE
-					it++;	// so move onto the next
-					}
-				}
+    			}
+    		} while (pEntry);
     		event.Veto(true);
 			return;
 			}
-    		
-/*    		
-    		for (
-    			pEntry = getCallbackEntryByType(CB_CLOSE, false);
-    			(pEntry);
-    			pEntry = getCallbackEntryByType(CB_CLOSE, false)){
-    			Completions outcome = executeCallableNargs(pEntry->func_heapptr, 0);
-    			mWaitingCached = false;
-    			if (!isBusy()) wrapUp(outcome);
-    			}
-*/
-
 		if (isParked()){	// hit close button when parked and minimised
 			TRACE(25, wxString::Format("%s->onClose unparking", mConsoleName));
 			unPark();
@@ -368,11 +344,8 @@ void Console::HandleNMEA0183(ObservedEvt& ev, int id) {
     std::shared_ptr<callbackEntry> pEntry = getCallbackEntry(id, false);
 	// It turns out that this method is sometimes called even after the entry has been removed
 	// Probably a thread sequence phenomenon.
-	// So we will ignore the entry not being found - no message unless debugging
-	if (pEntry->id == 0){
-		message(STYLE_RED, wxString::Format("HandleNMEA0183 - program error - failed to match id %i", id));
-		return;
-		}
+	// So we will ignore the entry not being found
+	if (!pEntry) return; // Entry has already been removed
 	void* heapptr = pEntry->func_heapptr;
 	NMEA0183Id nmeaId = pEntry->_IDENT.ToStdString();
     wxString sentence = wxString(GetN0183Payload(nmeaId, ev));
@@ -394,15 +367,16 @@ void Console::HandleNMEA2k(ObservedEvt& ev, int id) {
 	std::shared_ptr<callbackEntry> pEntry = getCallbackEntry(id, false);
 	// It turns out that this method is sometimes called even after the entry has been removed
 	// Probably a thread sequence phenomenon.
-	// So we will ignore the entry not being found - no message unless debugging
-	if (pEntry->id == 0){
-		message(STYLE_RED, wxString::Format("HandleMessage - program error - failed to match id %i", id));
-		return;
-		}
+	// So we will ignore the entry not being found
+	if (!pEntry) return; // Entry has already been removed
 	void* heapptr = pEntry->func_heapptr;
 	NMEA2000Id nmea2kId(pEntry->_PGN);
 	std::string source = GetN2000Source(nmea2kId, ev);
 	std::vector<uint8_t> payload = GetN2000Payload(nmea2kId, ev);
+	if (payload.size() < 12){
+		message(STYLE_RED, wxString::Format("HandleNMEA2K payload too small (%i) - OCPN error", payload.size()));
+		return;
+		}
 	unsigned int pgn = payload[3] | (payload[4] << 8) | (payload[5] << 16);
 	duk_push_array(mpCtx);	// 1st arg will be data array
 	int j = 0;
@@ -552,6 +526,7 @@ BraceDelta CountBraceDelta(wxStyledTextCtrl* stc, int line,  bool& inBlockCommen
     int start = stc->PositionFromLine(line);
     int end   = stc->GetLineEndPosition(line);
     bool inString = false;
+    bool escaped = false;
     char stringChar = 0;
     BraceDelta deltas;
     for (int i = start; i < end; ++i){
@@ -572,15 +547,23 @@ BraceDelta CountBraceDelta(wxStyledTextCtrl* stc, int line,  bool& inBlockCommen
         	}
         // Stop at single-line comment
         if (!inString && ch == '/' && stc->GetCharAt(i + 1) == '/') break;
-        if ((ch == '"' || ch == '\'')) { // String handling
-            if (!inString){
-                inString = true;
-                stringChar = ch;
-            	}
-            else if (ch == stringChar)inString = false;
-			continue;
- 	       }
-        if (inString) continue;
+        if (inString){
+            if (ch == '\\' && !escaped){
+                escaped = true;
+                continue;
+                }
+            if (ch == stringChar && !escaped){
+                inString = false;
+                }
+            escaped = false;
+            continue;
+            }
+        if (ch == '"' || ch == '\''){
+            inString = true;
+            stringChar = ch;
+            escaped = false;
+            continue;
+            }
         if (ch == '{') deltas.curly++;
         else if (ch == '}') deltas.curly--;
         else if (ch == '(') deltas.round++;

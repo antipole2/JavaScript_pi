@@ -243,7 +243,7 @@ public:
     wxString    mFileString;   // file loaded/saved, if any
     wxString    mFolderPath;    //  of current folder
     wxFileName  mCurrentFile;
-    bool        m_autoRun;      // true if script to be auto run after activation of plugin
+//***    bool        m_autoRun;      // true if script to be auto run after activation of plugin
     bool        mWaitingToRun {false};  // true if an auto-run script has been loaded but not yet run
     
     bool		m_parked;		// true if this console parked
@@ -530,7 +530,7 @@ public:
         TRACE(8236, wxString::Format("Pushed heapptr\n") + findConsoleByCtx(ctx)->dukDump());
         if (!duk_is_callable(mpCtx, -1)) {
         	message(STYLE_RED, "Callback error - no longer callable");
-        	duk_pop_n(ctx, nargs);
+        	duk_pop_n(ctx, nargs+1);
             return HAD_ERROR;
             }
         // the handler is on top above the nargs.  Need to shuffle it below them.
@@ -1257,7 +1257,7 @@ public:
         	wxString::Format("parked Location\t\t%i\t%i\tsize %i\t%i\n", m_parkedLocation.position.x, m_parkedLocation.position.y, m_parkedLocation.size.x, m_parkedLocation.size.y);     
         dump += !m_notParkedLocation.set ? "No unparked location\n":
         	wxString::Format("notParked location\t%i\t%i\tsize %i\t%i\n", m_notParkedLocation.position.x, m_notParkedLocation.position.y, m_notParkedLocation.size.x, m_notParkedLocation.size.y);      
-//        dump += "m_timerActionBusy:\t" + (this->mTimerActionBusy?_("true"):_("false")) + "\n";
+		dump += wxString::Format("alert position\t\t\tDIP\tx:%i y:%i\n", mAlert.position.x, mAlert.position.y);
         dump += _("Callbacks table\n");
         count = mCallbacks.size();
         if (count == 0) dump += _("\t(empty)\n");
