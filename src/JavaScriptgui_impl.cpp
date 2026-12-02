@@ -117,7 +117,7 @@ void Console::OnSaveAs( wxCommandEvent& event ) {
     wxDialog query;
     
     if (m_Script->IsEmpty()) return;    
-    fileName = savedPath.GetFullName();	// pick up filename if one exists, else em empty string
+    fileName = savedPath.GetFullName();	// pick up filename if one exists, else empty string
 	if (IsModifierDown(JS_KEY_SHIFT) && IsModifierDown(JS_KEY_OPTION)){	// To save to built-in directory
 		fileDirectory.SetPath(GetPluginDataDir("JavaScript_pi"));
 		fileDirectory.AppendDir("data");
@@ -131,13 +131,16 @@ void Console::OnSaveAs( wxCommandEvent& event ) {
     if( response == wxID_OK ) {
         filePath = SaveAsConsole.GetPath();
         if (!filePath.EndsWith(".js")) filePath += ".js";
-        m_Script->SaveFile(filePath, wxTEXT_TYPE_ANY);
-        m_Script->DiscardEdits();	// mark as saved
-        m_fileStringBox->SetValue(wxString(filePath));
-        auto_run->Show();
-        updateRecentFiles(filePath);
+        if (m_Script->SaveFile(filePath, wxTEXT_TYPE_ANY)) {
+            TRACE(3, wxString::Format("Saved to  %s", filePath));
+            m_fileStringBox->SetValue(wxString(filePath));
+		    m_Script->DiscardEdits();
+		    auto_run->Show();
+ 	        updateRecentFiles(filePath);
+			}
+		else message(STYLE_RED, "Failed to save script to " + filePath);
         return;
-    }
+    	}
     else if(response == wxID_CANCEL){
         return;
         }
@@ -152,12 +155,15 @@ void Console::OnSave( wxCommandEvent& event ) {
 	if (m_Script->IsEmpty()) return;
 	mFileString = m_fileStringBox->GetValue();
     if ((   mFileString != "") && wxFileExists(mFileString) && !isURLfileString(mFileString)) {
+        TRACE(3, wxString::Format("Resaving to  %s", mFileString));
         // Have a 'current' file, so can just save to it
-        m_Script->SaveFile(mFileString);
-        m_Script->DiscardEdits();	// mark as saved
-        TRACE(3, wxString::Format("Saved to  %s",mFileString));
-        auto_run->Show();
-        updateRecentFiles(mFileString);
+        if (m_Script->SaveFile(mFileString)) {
+            TRACE(3, wxString::Format("Saved to  %s",mFileString));
+		    m_Script->DiscardEdits();
+		    auto_run->Show();
+ 	        updateRecentFiles(mFileString);
+			}
+		else message(STYLE_RED, "Failed to save script to " + mFileString);
         return;
         }
     else OnSaveAs(event);  // No previous save, so do Save As

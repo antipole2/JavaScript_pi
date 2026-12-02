@@ -187,13 +187,12 @@ Console* pConsoleBeingTimed {nullptr};  // no other way of finding which console
 
 duk_bool_t JSduk_timeout_check(void *udata) {
     (void) udata;  /* not needed */
+    if (pConsoleBeingTimed == nullptr) return 0; // nothing being timed
     
     	TRACE(50, wxString::Format( "exec timeout check %ld: now=%lld, allocate=%ld, end=%lld, left=%lld\nstatus=%s\n",
         (long) pConsoleBeingTimed->m_timeout_check_counter, wxGetUTCTimeMillis(), pConsoleBeingTimed->m_time_to_allocate,
         
-        pConsoleBeingTimed->m_pcall_endtime, pConsoleBeingTimed->m_pcall_endtime-wxGetUTCTimeMillis(), pConsoleBeingTimed->consoleDump()));
-
-    if (pConsoleBeingTimed == nullptr) return 0; // nothing being timed
+    pConsoleBeingTimed->m_pcall_endtime, pConsoleBeingTimed->m_pcall_endtime-wxGetUTCTimeMillis(), pConsoleBeingTimed->consoleDump()));
 	if (pConsoleBeingTimed->mStatus.test(TIMEOUT)) return 1;	// already backing out    
     if (pConsoleBeingTimed->m_pcall_endtime == 0) return(0); // we are not timing at this moment
     pConsoleBeingTimed->m_timeout_check_counter++;
@@ -405,43 +404,76 @@ wxString getClipboardString(Console* pConsole){  // return string from clipboard
 	}
 
 wxString getTextFile(wxString fileString, wxString* pText, int timeout){
-    // gets contents of a text file
-    // timeout in seconds applies for on-line access only
-    // if error, returns message, else empty string
-    wxFileName filePath;
-    wxString tmp_file_name = wxEmptyString;
-    wxString fileStringCopy = fileString;	// for later error messages
-    if (isURLfileString(fileString)){
+	// gets contents of a text file, either local or remote into pText
+	// timeout in seconds applies to online access only
+	// if error, returns message, else empty string
+
+	if (pText == nullptr) return "getTextFile called with null text pointer";
+	*pText = wxEmptyString;
+
+	wxString errorPrefix = "getTextFile " + fileString + " ";
+
+	// RAII cleanup for a temporary download file
+	struct TempFileCleanup {
+		wxString path;
+		~TempFileCleanup(){
+			if (!path.IsEmpty()) wxRemoveFile(path);
+			}
+		} tempFile;
+
+	wxString path = fileString;
+
+	if (isURLfileString(fileString)){
 		TRACE(64, "Trying for URL: " + fileString);
-		// its a URL - let's try and get it
-		if (!OCPN_isOnline()) return("readTextFile " + filePath.GetFullPath() + " failed - not on-line");
+		if (!OCPN_isOnline()) return errorPrefix + "failed - not on-line";
 		wxURI url(fileString);
-		wxString tmp_file_name = wxFileName::CreateTempFileName("");
-		_OCPN_DLStatus ret = OCPN_downloadFile(url.BuildURI(), tmp_file_name,
-		"", "", wxNullBitmap, pJavaScript_pi->m_parent_window,
-		OCPN_DLDS_ELAPSED_TIME | OCPN_DLDS_ESTIMATED_TIME | OCPN_DLDS_REMAINING_TIME | OCPN_DLDS_SPEED | OCPN_DLDS_SIZE | OCPN_DLDS_CAN_PAUSE | OCPN_DLDS_CAN_ABORT | OCPN_DLDS_AUTO_CLOSE,
-		10);
-		if (ret == OCPN_DL_ABORTED) return( "readTextFile " + filePath.GetFullPath() + " download aborted");
-		if (ret == OCPN_DL_FAILED) return("readTextFile " + filePath.GetFullPath() + " failed - invalid URL?");
-		fileString = tmp_file_name;
+		tempFile.path = wxFileName::CreateTempFileName("JavaScript_pi_temp_file");
+		TRACE(64, "Temp file path: " + tempFile.path);
+		if (tempFile.path.IsEmpty())
+			return errorPrefix + "failed to create temporary file";
+		_OCPN_DLStatus ret = OCPN_downloadFile(
+			url.BuildURI(),
+			tempFile.path,
+			"", "", wxNullBitmap,
+			pJavaScript_pi->m_parent_window,
+			OCPN_DLDS_ELAPSED_TIME |
+			OCPN_DLDS_ESTIMATED_TIME |
+			OCPN_DLDS_REMAINING_TIME |
+			OCPN_DLDS_SPEED |
+			OCPN_DLDS_SIZE |
+			OCPN_DLDS_CAN_PAUSE |
+			OCPN_DLDS_CAN_ABORT |
+			OCPN_DLDS_AUTO_CLOSE,
+			timeout);
+
+		if (ret == OCPN_DL_ABORTED)
+			return errorPrefix + "download aborted";
+		if (ret == OCPN_DL_FAILED)
+			return errorPrefix + "download failed - invalid URL?";
+		path = tempFile.path;
 		}
-    wxFile inputFile;
-    if (!inputFile.Exists(fileString)) return("readTextFile " + fileStringCopy + " not found");
-    bool ok = inputFile.Open(fileString);
-    if (!ok) return(wxString::Format("readTextFile %s cannot be opened - error code %d", fileStringCopy, inputFile.GetLastError()));
-    // the file can be big, so we will allocated buffer space
-    wxFileOffset length = inputFile.Length();
-#if TRACE_YES
-    wxString message = wxString::Format("geTextFile file %s is length %d", fileString, length);
-    TRACE(64, message);
-#endif
-	wxStringBuffer(*pText, length+10);
-	ok = inputFile.ReadAll(pText);
-	if (tmp_file_name != wxEmptyString) wxRemoveFile(tmp_file_name);	// if created one
-    if (!ok) return(wxString::Format("readTextFile %s cannot read file - error code %d", fileStringCopy, inputFile.GetLastError()));
-    if (*pText == wxEmptyString) return("readTextFile " + fileStringCopy + " is empty");
-    return wxEmptyString;
-    }
+
+	// Open the local file (either the original or the downloaded file)
+	wxFile inputFile;
+	if (!inputFile.Open(path)){
+		return wxString::Format("%s cannot be opened - error code %d",
+			errorPrefix, inputFile.GetLastError());
+		}
+
+	// Read the entire file
+	wxString text;
+	bool ok = inputFile.ReadAll(&text);
+	int errorCode = inputFile.GetLastError();
+	inputFile.Close();
+
+	if (!ok){
+		return wxString::Format("%s cannot be read - error code %d",
+			errorPrefix, errorCode);
+		}
+	if (text.IsEmpty()) return errorPrefix + "is empty";
+	*pText = text;
+	return wxEmptyString;
+	}
 
 wxString statusesToString(status_t mStatus){
     // returns the statuses in status as string
@@ -481,7 +513,8 @@ wxString checkConsoleName(wxString newName, Console* pConsole){
     //check for existing console with this name (ignoring case)    
     for (auto* pCon : pJavaScript_pi->m_consoles){
         if (pCon == pConsole) continue;    // don't check this console to allow repeated renaming
-        if (newName == pCon->mConsoleName) return("New console name " + newName + " already taken by another console");
+        if (newName.IsSameAs(pCon->mConsoleName, false))return("New console name " + newName + " already taken by another console");
+//***        if (newName == pCon->mConsoleName) return("New console name " + newName + " already taken by another console");
         }
     return(wxEmptyString);
     }

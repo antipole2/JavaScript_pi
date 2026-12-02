@@ -44,6 +44,9 @@ wxString JScleanOutput(wxString given);
 
 extern JavaScript_pi *pJavaScript_pi;
 bool isURLfileString(wxString);
+#if TRACE_YES
+wxString statusesToString(status_t mStatus);
+#endif
 
 #define MAX_SENTENCE_TYPES 50    // safety limit in case of coding error
 
@@ -511,6 +514,7 @@ public:
         Console *findConsoleByCtx(duk_context *ctx); // ******
         duk_int_t duk_outcome;
         duk_context *ctx = mpCtx;
+        if (ctx == nullptr) return CLOSED;	// clearly cannot execute the code - it is no more
         TRACE(8236, wxString::Format("Entered executeCallableNargs with nargs %i\n", nargs) + findConsoleByCtx(ctx)->dukDump());
         if (mStatus.test(HAD_ERROR)){ // an error has been thrown elsewhere and duktape has unwound etc.
         	return HAD_ERROR;	// don't try and call the handler
@@ -519,12 +523,11 @@ public:
         	prep_for_throw(mpCtx, "executeCallableNarges called while other code running - report");
 			duk_throw(mpCtx);
         	}
-        if (mStatus[INEXIT] || mStatus[STOPPED] || mStatus[CLOSING] || mStatus[TOCHAIN]){
+        if (/* mStatus[INEXIT] || */  mStatus[STOPPED] || mStatus[CLOSING] || mStatus[TOCHAIN]){
         	// should not be but possible if event already triggered
         	// do not execute the callback
         	return STOPPED;
         	}
-        if (ctx == nullptr) return CLOSED;	// clearly cannot execute the code - it is no more
         // ready to try
         duk_push_heapptr(ctx, heapptr);
         TRACE(8236, wxString::Format("Pushed heapptr\n") + findConsoleByCtx(ctx)->dukDump());
@@ -541,6 +544,7 @@ public:
         mStatus.set(EXECUTING);
         startTimeout();
         duk_outcome = duk_pcall(ctx, nargs);   // call with nargs 
+        TRACE(4, wxString::Format("%s->executeCallableNargs() back from handler with Completions %d & statuses %s", mConsoleName, duk_outcome, statusesToString(mStatus)));
         clearTimeout();
         mStatus.reset(EXECUTING);
         TRACE(8236, "After call " + dukDump() + _("Result is ") + ((duk_outcome == DUK_EXEC_SUCCESS)?"success":"error"));
@@ -770,11 +774,7 @@ public:
 		// we check for this before other types of error
 		// For now we will mark not busy in case the following are true
 		wxString result;
-		Completions outcome;
-#if TRACE_YES
-        wxString statusesToString(status_t mStatus);
-#endif
-		
+		Completions outcome;		
         TRACE(8236, wxString::Format("%s->afterwards() with dukOutcome %d and status now %s",mConsoleName, dukOutcome, statusesToString(mStatus)));
         mWaiting = false;
 		mWaitingCached = true;
@@ -819,21 +819,17 @@ public:
 
     void wrapUpWorks(Completions reason) {    // consider clearing down and destroying context etc.
     	// this is guts of wrapUp as sub-function to allow multiple returns to wrapUp
-       // wxString statusesToString(status_t mStatus);
         wxString formErrorMessage(duk_context *ctx);
         auto cleanup = [this](){	// this used in many places in this function, so define here
         	TRACE(4, wxString::Format("In cleanup have mpCtx  %s",(mpCtx != nullptr)?"true":"false"));
             clearCallbacks();
-			if (mpCtx){}{
+			if (mpCtx){
 				duk_destroy_heap(mpCtx);
 				mpCtx = nullptr;
 				}
         	};
         mStatus.reset(MORETODO);
         mStatus.set(reason);
-#if TRACE_YES
-        wxString statusesToString(status_t mStatus);
-#endif
         TRACE(4, wxString::Format("%s->wrapUpWorks() with status %d and now %s\n%s",mConsoleName, reason, statusesToString(mStatus), dukDump()));
 #if TRACE_YES
         {wxString dump {""};
@@ -874,13 +870,13 @@ public:
 				mStatus.reset(DONE);
 				mStatus.set(INEXIT);
 				Completions onExitCompletion = executeCallableNargs(m_exitHandler,0);
+				TRACE(4, wxString::Format("%s->wrapUpWorks() back from exit handler with Completions %d & statuses %s", mConsoleName, onExitCompletion, statusesToString(mStatus)));
 				mStatus.reset(INEXIT);
-				TRACE(4, wxString::Format("%s->wrapUpWorks() back from exit handler", mConsoleName));
 				if (onExitCompletion == TIMEOUT){
 					TRACE(4, wxString::Format("%s->wrapUpWorks() back from exit handler", mConsoleName));
 					message(STYLE_RED, m_result = wxString::Format("%s->wrapUpWorks() onExit handler timed out", mConsoleName));
 					cleanup();
-					clearCallbacks();
+//***					clearCallbacks();
 					replyToConsole(onExitCompletion);
 					return;
 					}	
@@ -888,12 +884,12 @@ public:
 					TRACE(4, wxString::Format("%s->wrapUpWorks() with exit handler error stack:\n", mConsoleName) + dukDump());
 					message(STYLE_RED,  m_result = "onExit function " + formErrorMessage(mpCtx));
 					cleanup();
-					clearCallbacks();
+//***					clearCallbacks();
 					replyToConsole(onExitCompletion);
 					return;
 					}
 				}
-			TRACE(66, wxString::Format("%s->wrapUp() ending with reason %d", mConsoleName, reason));
+			TRACE(4, wxString::Format("%s->wrapUp() ending with reason %d", mConsoleName, reason));
 			if (mpCtx != nullptr) { // for safety - nasty consequences if no context
 				if ((reason == DONE) || (reason == STOPPED) || (reason == TOCHAIN) || (reason == CLOSED)) {	// save the enduring variable
 					TRACE(4, mConsoleName + "->wrapUp() will save _remember");
