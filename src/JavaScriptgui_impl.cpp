@@ -66,35 +66,37 @@ void Console::OnLoad( wxCommandEvent& event ) { // we are to load a script
 		}
 	
     if (fileString == wxEmptyString) fileString = chooseLoadFile(this);  // if no favourite or recent ask for new
-    else {   // only if something now chosen
-    	fileString.Trim(true);	// trim any whitespace both ends
-    	fileString.Trim(false);
-    	if (isURLfileString(fileString)){
-    		// it's a URL
-    		if (!OCPN_isOnline()) {
-    			message(STYLE_RED, "OpenCPN not on-line");
-    			return;
-    			}
-    		wxString getTextFile(wxString fileString, wxString* pText, int timeout);
-    		result = getTextFile(fileString, &script, 10);
-    		if (result != wxEmptyString){
-    		    TRACE(6, "URL not yielded file result:" + result + "\n" + script + "\n");
-    			message(STYLE_RED, result);
-    			pJavaScript_pi->recentFiles.Remove(fileString); // remove from recents
-    			return;
-    			}
-    		}
-    	else {
-			bool OK = ourFile.Open(fileString);
-			if (!OK){ // can't read file - it may have gone away
-				message(STYLE_RED, "File '" + fileString + "' not found or unreadable");
-				pJavaScript_pi->recentFiles.Remove(fileString); // remove from recents
-				return;
-				}
-			script = wxEmptyString;
-			for (lineOfData = ourFile.GetFirstLine(); !ourFile.Eof(); lineOfData = ourFile.GetNextLine()){
-				script += lineOfData + "\n";
-				}
+    if (fileString == "**cancel**"){
+		TRACE(3, "Load cancelled");
+		return;
+		}
+	fileString.Trim(true);	// trim any whitespace both ends
+	fileString.Trim(false);
+	if (isURLfileString(fileString)){
+		// it's a URL
+		if (!OCPN_isOnline()) {
+			message(STYLE_RED, "OpenCPN not on-line");
+			return;
+			}
+		wxString getTextFile(wxString fileString, wxString* pText, int timeout);
+		result = getTextFile(fileString, &script, 10);
+		if (result != wxEmptyString){
+			TRACE(6, "URL not yielded file result:" + result + "\n" + script + "\n");
+			message(STYLE_RED, result);
+			pJavaScript_pi->recentFiles.Remove(fileString); // remove from recents
+			return;
+			}
+		}
+	else {
+		bool OK = ourFile.Open(fileString);
+		if (!OK){ // can't read file - it may have gone away
+			message(STYLE_RED, "File '" + fileString + "' not found or unreadable");
+			pJavaScript_pi->recentFiles.Remove(fileString); // remove from recents
+			return;
+			}
+		script = wxEmptyString;
+		for (lineOfData = ourFile.GetFirstLine(); !ourFile.Eof(); lineOfData = ourFile.GetNextLine()){
+			script += lineOfData + "\n";
 			}
 		}
 	m_Script->ClearAll();   // clear old content
@@ -108,13 +110,13 @@ void Console::OnLoad( wxCommandEvent& event ) { // we are to load a script
 
 void Console::OnSaveAs( wxCommandEvent& event ) {
     int response = wxID_CANCEL;
-    wxArrayString file_array;
+//***    wxArrayString file_array;
     wxString fileName, filePath;
-    wxTextFile ourFile;
-    wxString lineOfData;
+//***    wxTextFile ourFile;
+//***   wxString lineOfData;
     wxFileName fileDirectory("");
     wxFileName savedPath(m_fileStringBox->GetValue());
-    wxDialog query;
+//***    wxDialog query;
     
     if (m_Script->IsEmpty()) return;    
     fileName = savedPath.GetFullName();	// pick up filename if one exists, else empty string
@@ -147,11 +149,11 @@ void Console::OnSaveAs( wxCommandEvent& event ) {
     }
 
 void Console::OnSave( wxCommandEvent& event ) {
-    wxArrayString file_array;
-    wxString fileName;
-    wxTextFile ourFile;
-    wxString lineOfData;
-    wxDialog query;
+   //*** wxArrayString file_array;
+   //*** wxString fileName;
+    //*** wxTextFile ourFile;
+    //*** wxString lineOfData;
+   //*** wxDialog query;
 	if (m_Script->IsEmpty()) return;
 	mFileString = m_fileStringBox->GetValue();
     if ((   mFileString != "") && wxFileExists(mFileString) && !isURLfileString(mFileString)) {
@@ -437,11 +439,15 @@ void Console::HandleNavdata(ObservedEvt& ev, int messageId) {
 	// Probably a thread sequence phenomenon.
 	// So we will ignore the entry not being found - no message unless debugging
 	if (!pEntry){
-		message(STYLE_RED, wxString::Format("HandleMessage - program error - failed to match id %i", messageId));
+		message(STYLE_RED, wxString::Format("HandleNotifiction - program error - failed to match id %i", messageId));
 		return;
 		}
 	void* heapptr = pEntry->func_heapptr;
 	std::shared_ptr<PI_Notification> notification = GetNotificationMsgPayload(id, ev);
+	if (!notification){
+		message(STYLE_RED, "HandleNotification - GetNotificationMsgPayload returned null ptr");
+		return;
+		}
 	duk_push_object(mpCtx);
 	duk_push_string(mpCtx, wxString(notification->guid));
 	duk_put_prop_literal(mpCtx, -2, "GUID");
@@ -461,7 +467,7 @@ void Console::HandleNavdata(ObservedEvt& ev, int messageId) {
     }
     
 void Console::HandleMessage(ObservedEvt& ev, int messageId) {
-    wxString ptrToString(Console* address);
+//***    wxString ptrToString(Console* address);
 	std::shared_ptr<callbackEntry> pEntry = getCallbackEntry(messageId, false);
 	// It turns out that this method is sometimes called even after the entry has been removed
 	// Probably a thread sequence phenomenon.
@@ -472,8 +478,12 @@ void Console::HandleMessage(ObservedEvt& ev, int messageId) {
 		}
 	void* heapptr = pEntry->func_heapptr;
 	PluginMsgId id(pEntry->parameter.ToStdString());
-	wxString message = GetPluginMsgPayload(id, ev);
-	duk_push_string(mpCtx, message);
+	wxString messageIn = GetPluginMsgPayload(id, ev);
+	if (messageIn == wxEmptyString){
+		message(STYLE_RED, "HandleMessage - GetPluginMsgPayload returned empty string");
+		return;
+		}
+	duk_push_string(mpCtx, messageIn);
 //	mWaitingCached = false;
 	Completions outcome = executeCallableNargs(heapptr, 1);
 	if (!isBusy()) wrapUp(outcome);
