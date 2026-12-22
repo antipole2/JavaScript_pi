@@ -18,7 +18,7 @@
 // output will go to log or, if in harness, to stdout or to a window
 #define TRACE_YES 	false // if true, include TRACE code. Should be false in release
 #define TRACE_LEVEL_0	false	// whether to trace level
-#define TRACE_THIS  3	// specific explicit level to trace, else 0
+#define TRACE_THIS  101	// specific explicit level to trace, else 0
 #define TRACE_MIN	8237	// specify a range of levels to trace
 #define TRACE_MAX	8236	// set TRACE_MIN to > TRACE_MAX to avoid tracing range
 #define TRACE_TO_WINDOW true     // if true, trace will be to a window
@@ -48,7 +48,7 @@
     #define TRACE(L,A) ((void)0)
 #endif  // TRACE_LEVEL
 
-#define DUK_DUMP true
+#define DUK_DUMP false
 
 #endif // trace_h
 

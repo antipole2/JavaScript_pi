@@ -120,7 +120,6 @@ void ToolsClass::onAddConsole( wxCommandEvent& event ){
 
 void ToolsClass::onChangeName( wxCommandEvent& event ){
     wxString oldConsoleName, newConsoleName, outcome;
-    wxSize minSize, oldSize, newSize;
     wxString checkConsoleName(wxString name, Console* pConsole);
     Console* findConsoleByName(wxString name);
     void reviewParking();
@@ -194,8 +193,6 @@ void ToolsClass::onToggleStatus( wxCommandEvent& event ){
 
 wxString NMEAsentence;  // to hold NMEA sentence as enduring string
 void ToolsClass::onRecieveNMEAmessage(wxCommandEvent& event ){
-    void SetNMEASentence(wxString &sentence);
-    
     NMEAsentence = this->m_NMEAmessage->GetValue();
     pJavaScript_pi->SetNMEASentence(NMEAsentence);
      return;
@@ -203,9 +200,7 @@ void ToolsClass::onRecieveNMEAmessage(wxCommandEvent& event ){
 
 wxString MessageID;  // to hold message ID as enduring string
 wxString MessageBody;  // to hold message body as enduring string
-void ToolsClass::onRecieveMessage(wxCommandEvent& event ){
-    void SetNMEASentence(wxString &sentence);
-    
+void ToolsClass::onRecieveMessage(wxCommandEvent& event ){    
     MessageID = m_MessageID->GetValue();
     MessageBody = m_MessageBody->GetValue();
     pJavaScript_pi->SetPluginMessage(MessageID, MessageBody);
@@ -222,7 +217,7 @@ void ToolsClass::onChangeDirectory( wxCommandEvent& event ){
 
 void ToolsClass::onDump( wxCommandEvent& event ){
     cout << "Dumping\n";
-    wxString ptrToString(Console* address);
+    wxString pointerToString(const void* address);
     wxFrame* dumpWindow;
     wxTextCtrl *dumpTextCtrl;
     extern JavaScript_pi *pJavaScript_pi;
@@ -270,8 +265,8 @@ void ToolsClass::onDump( wxCommandEvent& event ){
     filePath.AppendDir("scripts");
     dump += "Built in scripts folder: " + filePath.GetPath() + "\n";
 
-    dump += "pJavaScript_pi->m_pconfig\t\t\t\t\t" + ptrToString((Console *)pJavaScript_pi->m_pconfig) + "\n";
-    dump += "pJavaScript_pi->m_parent_window\t\t\t" + ptrToString((Console *)pJavaScript_pi->m_parent_window) + "\n"; 
+    dump += "pJavaScript_pi->m_pconfig\t\t\t\t\t" + pointerToString(pJavaScript_pi->m_pconfig) + "\n";
+    dump += "pJavaScript_pi->m_parent_window\t\t\t" + pointerToString(pJavaScript_pi->m_parent_window) + "\n"; 
 	dump += "pJavaScript_pi->m_floatOnTop\t\t\t\t" + (pJavaScript_pi->m_floatOnParent ? _("true"):_("false")) + "\n";
 	dump += "pJavaScript_pi->mRememberToggleStatus\t" + (pJavaScript_pi->mRememberToggleStatus ? _("true"):_("false")) + "\n";
     dump += "favouriteFiles:\n";
@@ -297,9 +292,9 @@ void ToolsClass::onDump( wxCommandEvent& event ){
     		}
     	}
     else dump += " none\n";
-    dump+= wxString::Format("SetActive bits\t%s\n",pJavaScript_pi->m_SetActive.to_string());
-//    dump += wxString::Format("m_configChanges:\t%s\n", pJavaScript_pi->m_configChanges?"true":"false");
-    dump += wxString::Format("m_consoles.size\t%d\n\n", pJavaScript_pi->m_consoles.size());
+    dump+= wxString::Format("SetActive bits\t%s\n",pJavaScript_pi->m_SetActive.to_string().c_str());
+//***    dump += wxString::Format("m_configChanges:\t%s\n", pJavaScript_pi->m_configChanges?"true":"false");
+    dump += wxString::Format("m_consoles.size\t%zu\n\n", pJavaScript_pi->m_consoles.size());
     for (auto* pConsole : pJavaScript_pi->m_consoles){
     	dump += ("\n----------Console " + pConsole->mConsoleName + "----------\n");
         dump += (pConsole->consoleDump());
@@ -447,7 +442,6 @@ void ToolsClass::onParkingCustomise(wxCommandEvent& event){
 		m_parkingMessage->AppendText("\n\nThe above are all in DIP pixels");	
 		cleanupParking();
 		m_customiseButton->SetLabel("Start");
-		pJavaScript_pi->SaveConfig();
 		}
 	}
 	
@@ -459,9 +453,12 @@ void ToolsClass::onParkingReveal(wxCommandEvent& event) {
 		m_parkingMessage->AppendText("\n\nThe above are all in DIP pixels");			
 		}
 	
+
+/*
 void displayTools(wxWindow* parent){ // this used for testing in harness only
     ToolsClass *pToolsDialog = new ToolsClass(parent);
 	pToolsDialog->fixForScreenRes();
     pToolsDialog->Fit();
     pToolsDialog->Show();
     }
+*/

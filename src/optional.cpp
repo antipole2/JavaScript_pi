@@ -128,7 +128,6 @@ duk_ret_t console_clearOutput(duk_context *ctx){
 
 duk_ret_t console_getOutput(duk_context *ctx){
     // clear output pane
-    duk_require_string(ctx, 0);
     Console* pConsole;
     duk_idx_t nargs = duk_get_top(ctx);  // number of args in call
     if (nargs>1) throwErrorByCtx(ctx, "consoleClearOutput bad call (too many arguments)");
@@ -177,8 +176,8 @@ duk_ret_t console_close(duk_context* ctx){
     wxString name = duk_get_string(ctx, 0);
     duk_pop(ctx);
     Console* pConsoleToClose = findConsoleByName(name);
-    wxString ptrToString(Console* address);
-    TRACE(66, wxString::Format("In closeConsole name to close '%s' Console* %s", name, ptrToString(pConsoleToClose)));
+   wxString pointerToString(const void* address);
+    TRACE(66, wxString::Format("In closeConsole name to close '%s' Console* %s", name, pointerToString(pConsoleToClose)));
     if (!pConsoleToClose) throwErrorByCtx(ctx, "Console " + name + " does not exist");
     if (pConsoleToClose == findConsoleByCtx(ctx)) throwErrorByCtx(ctx, "Console " + name + " cannot close itself");
     if (pConsoleToClose->mpMessageDialog != nullptr){
@@ -263,6 +262,10 @@ duk_ret_t console_run(duk_context* ctx){
         }
     duk_pop(ctx);
     pConsole = findConsoleByName(consoleName);
+    if (!pConsole){
+    	pConsoleBeingTimed->prep_for_throw(pConsoleBeingTimed->mpCtx, "Console " + consoleName + " does not exist");
+    	duk_throw(ctx);
+    	}
     if (pConsole == pConsoleBeingTimed){
         pConsole->prep_for_throw(pConsoleBeingTimed->mpCtx, "Run console " + pConsole->mConsoleName + " cannot run own console");
         duk_throw(ctx);

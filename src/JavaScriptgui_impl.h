@@ -246,13 +246,9 @@ public:
     wxString    mFileString;   // file loaded/saved, if any
     wxString    mFolderPath;    //  of current folder
     wxFileName  mCurrentFile;
-//***    bool        m_autoRun;      // true if script to be auto run after activation of plugin
-    bool        mWaitingToRun {false};  // true if an auto-run script has been loaded but not yet run
-    
-    bool		m_parked;		// true if this console parked
-    
-    std::vector<wxFileFcb> m_wxFileFcbs;	// will hold file fcb entries
-    
+    bool        mWaitingToRun {false};  // true if an auto-run script has been loaded but not yet run   
+    bool		m_parked;		// true if this console parked   
+    std::vector<wxFileFcb> m_wxFileFcbs;	// will hold file fcb entries    
     wxString	m_remembered {"{}"};	// _remember variable saved as JSON-like string - initially empty structure
     wxString	m_versionControl {"{}"};	// _versionControl variable saved as JSON-like string - initially empty structure
 
@@ -523,7 +519,7 @@ public:
         	prep_for_throw(mpCtx, "executeCallableNarges called while other code running - report");
 			duk_throw(mpCtx);
         	}
-        if (/* mStatus[INEXIT] || */  mStatus[STOPPED] || mStatus[CLOSING] || mStatus[TOCHAIN]){
+        if (/* mStatus[INEXIT] ||   mStatus[STOPPED] || */ mStatus[CLOSING] || mStatus[TOCHAIN]){
         	// should not be but possible if event already triggered
         	// do not execute the callback
         	return STOPPED;
@@ -621,7 +617,7 @@ public:
     if (mCallbacks.size() >= MaxCallbacks) {
         clearCallbacks();
         prep_for_throw(mpCtx,
-            wxString::Format("Attempted to set up more than %i callbacks", MaxCallbacks));
+            wxString::Format("Attempted to set up more than %zu callbacks", MaxCallbacks));
         duk_throw(mpCtx);
     	}
     auto* raw = new callbackEntry{};
@@ -748,7 +744,7 @@ public:
             }
         TRACE(66,mConsoleName + "->isWaiting() doing full check");
         bool result = false;
-        TRACE(66, wxString::Format("%s->isWaiting() found mCallbacks.size() is %d", mConsoleName, mCallbacks.size()));
+        TRACE(66, wxString::Format("%s->isWaiting() found mCallbacks.size() is %zu", mConsoleName, mCallbacks.size()));
         if (
         	(mCallbacks.size() > 0) ||
 #ifdef SOCKETS
@@ -876,7 +872,6 @@ public:
 					TRACE(4, wxString::Format("%s->wrapUpWorks() back from exit handler", mConsoleName));
 					message(STYLE_RED, m_result = wxString::Format("%s->wrapUpWorks() onExit handler timed out", mConsoleName));
 					cleanup();
-//***					clearCallbacks();
 					replyToConsole(onExitCompletion);
 					return;
 					}	
@@ -884,7 +879,6 @@ public:
 					TRACE(4, wxString::Format("%s->wrapUpWorks() with exit handler error stack:\n", mConsoleName) + dukDump());
 					message(STYLE_RED,  m_result = "onExit function " + formErrorMessage(mpCtx));
 					cleanup();
-//***					clearCallbacks();
 					replyToConsole(onExitCompletion);
 					return;
 					}
@@ -978,7 +972,6 @@ public:
             mAlert.position = ToDIP(mAlert.palert->GetPosition()); // remember alert position in DIP
             mAlert.palert->Close();
             mAlert.palert->Destroy();
-//***            delete mAlert.palert;
             mAlert.palert = nullptr;
             mAlert.alertText = wxEmptyString;
             mWaitingCached = false;
@@ -1207,17 +1200,17 @@ public:
     void floatOnParent(bool yes){	// set the wxFRAME_FLOAT_ON_PARENT style
     	long styles = GetWindowStyle();
 		if (yes) styles |= wxFRAME_FLOAT_ON_PARENT;
-		else styles ^= wxFRAME_FLOAT_ON_PARENT;
+		else styles &= wxFRAME_FLOAT_ON_PARENT;
 		SetWindowStyle(styles);
 	    }
     
     wxString consoleDump(){    // returns string being dump of selected information from console structure
-        wxString ptrToString(Console* address);
+        wxString pointerToString(const void* address);
         wxString statusesToString(status_t mStatus);
         int i, count;
         wxString dump {""};
         dump += "Console name:\t\t" + mConsoleName + "\n";
-        dump += "this:\t\t\t\t\t" +  ptrToString((Console *)this) + "\n";
+        dump += "this:\t\t\t\t\t" +  pointerToString(this) + "\n";
         dump += "mStatus:\t\t\t\t" + statusesToString(mStatus) + "\n";
         dump += "has ctx:\t\t\t\t" + (mpCtx ?_("true"):_("false")) + "\n";
         dump += "mRunningMain:\t\t" + (this->mRunningMain?_("true"):_("false")) + "\n";
@@ -1225,7 +1218,7 @@ public:
         dump += wxString::Format( "m_timeout_check_counter:\t%d\n", this->m_timeout_check_counter);
         dump += "mWaitingCached:\t\t" + (this->mWaitingCached?_("true"):_("false")) + "\n";
         dump += "mWaiting:\t\t\t" + (this->mWaiting?_("true"):_("false")) + "\n";
-        dump += "mpMessageDialog:\t" +  ptrToString((Console *)mpMessageDialog) + "\n";
+        dump += "mpMessageDialog:\t" +  pointerToString(mpMessageDialog) + "\n";
         dump += "isBusy():\t\t\t\t" + (this->isBusy()?_("true"):_("false")) + "\n";
         dump += "isWaiting():\t\t\t" + (this->isWaiting()?_("true"):_("false")) + "\n";
         dump += "auto_run:\t\t\t" + (this->auto_run ->GetValue()? _("true"):_("false")) + "\n";

@@ -25,51 +25,55 @@ function compareObjects(name1, object1, name2, object2){
 	return errorCount;
 	}
 
-function doubleCompare(name1, object1, name2, object2, toIgnore){
+function doubleCompare(name1, object1, name2, object2){
 	var errorCount = 0;
 	errorCount += compareObjects(name1, object1, name2, object2);
 	errorCount += compareObjects(name2, object2, name1, object1);
 	return errorCount;
 	}
 
+function copyObject(what){
+	return (JSON.parse(JSON.stringify(what)));
+	}
+
 /*
 function compareWaypoints(waypoint1, waypoint2){
-	// compares two waypoints and displays any mismatches.
-	// returns true if error else false if OK
-	function display(attribute){
-		if (!displaying) printOrange("The following attributes of waypoints do not match:\n");
-		displaying = true;
-		printOrange(attribute, "\n");
-		}
-	if (log){
-		print(waypoint1, "\n");
-		print(waypoint2, "\n");
-		}
-	displaying = false;
-	if (waypoint1.position.latitude != waypoint2.position.latitude) display ("latitude");
-	if (waypoint1.position.longitude != waypoint2.position.longitude) display ("longitude");
-	if (waypoint1.markName != waypoint2.markName) display ("markName");
-	if (waypoint1.description != waypoint2.description) display ("description");
-	if (waypoint1.iconName != waypoint2.iconName) display ("iconName");
-	if (waypoint1.isVisible != waypoint2.isVisible) display ("isVisible");
-	if (waypoint1.creationDateTime != waypoint2.creationDateTime) display ("creationDateTime");
-	if (waypoint1.GUID != waypoint1.GUID) return ("GUID");  // omit this - too many issues with routes
-	if (waypoint1.nRanges != waypoint2.nRanges) display ("nRanges");
-	if (waypoint1.RangeRingSpace != waypoint2.RangeRingSpace) display ("RangeRingSpace");
-	if (waypoint1.RangeRingColour != waypoint2.RangeRingColour) display ("RangeRingColour");
-	if (waypoint1.isFreeStanding != waypoint2.isFreeStanding) display ("nRanges");
-	if (waypoint1.routeMembershipCount != waypoint2.routeMembershipCount) display ("routeMembershipCount");
-	if (waypoint1.hyperlinkList.length != waypoint2.hyperlinkList.length) return ("number of hyperlinks differs");
-	numberOfLinks = waypoint1.hyperlinkList.length;
-	if (numberOfLinks > 0){  // following loop hangs if no links (why?) so avoid
-		for (i = 0; i < numberOfLinks; i++){
-			if (waypoint1.hyperlinkList[i].description != waypoint2.hyperlinkList[i].description) display ("hyperlink[" + i + "].description differs");
-			if (waypoint1.hyperlinkList[i].link != waypoint2.hyperlinkList[i].link) display ("hyperlink[" + i + "].link differs");
-			}
-		}
-	if (displaying) print(waypoint1, "\n", waypoint2, "\n");
-	return displaying;
-	}
+// compares two waypoints and displays any mismatches.
+// returns true if error else false if OK
+function display(attribute){
+if (!displaying) printOrange("The following attributes of waypoints do not match:\n");
+displaying = true;
+printOrange(attribute, "\n");
+}
+if (log){
+print(waypoint1, "\n");
+print(waypoint2, "\n");
+}
+displaying = false;
+if (waypoint1.position.latitude != waypoint2.position.latitude) display ("latitude");
+if (waypoint1.position.longitude != waypoint2.position.longitude) display ("longitude");
+if (waypoint1.markName != waypoint2.markName) display ("markName");
+if (waypoint1.description != waypoint2.description) display ("description");
+if (waypoint1.iconName != waypoint2.iconName) display ("iconName");
+if (waypoint1.isVisible != waypoint2.isVisible) display ("isVisible");
+if (waypoint1.creationDateTime != waypoint2.creationDateTime) display ("creationDateTime");
+if (waypoint1.GUID != waypoint1.GUID) return ("GUID");  // omit this - too many issues with routes
+if (waypoint1.nRanges != waypoint2.nRanges) display ("nRanges");
+if (waypoint1.RangeRingSpace != waypoint2.RangeRingSpace) display ("RangeRingSpace");
+if (waypoint1.RangeRingColour != waypoint2.RangeRingColour) display ("RangeRingColour");
+if (waypoint1.isFreeStanding != waypoint2.isFreeStanding) display ("nRanges");
+if (waypoint1.routeMembershipCount != waypoint2.routeMembershipCount) display ("routeMembershipCount");
+if (waypoint1.hyperlinkList.length != waypoint2.hyperlinkList.length) return ("number of hyperlinks differs");
+numberOfLinks = waypoint1.hyperlinkList.length;
+if (numberOfLinks > 0){  // following loop hangs if no links (why?) so avoid
+for (i = 0; i < numberOfLinks; i++){
+if (waypoint1.hyperlinkList[i].description != waypoint2.hyperlinkList[i].description) display ("hyperlink[" + i + "].description differs");
+if (waypoint1.hyperlinkList[i].link != waypoint2.hyperlinkList[i].link) display ("hyperlink[" + i + "].link differs");
+}
+}
+if (displaying) print(waypoint1, "\n", waypoint2, "\n");
+return displaying;
+}
 */	
 function compareRoutes(route1, route2){
 	// compares two routes including their waypoints and displays any mismatches.
@@ -80,16 +84,18 @@ function compareRoutes(route1, route2){
 		print(attribute, "\n");
 		}
 	displaying = false;
-
+	
 	if (route1.GUID != route2.GUID) display ("GUID");
 	if (route1.name != route2.name) display ("name");
 	if (route1.from != route2.from) display ("from");
 	if (route1.to != route2.to) display ("to");
 	if (route1.waypoints.length != route2.waypoints.length) return ("Number of waypoints does not match");
+	toIgnore = ["GUID"];	// ignore routepoint GUIDs
 	for (i = 0; i < route1.waypoints.length; i++){
-		outcome = compareWaypoints(route1.waypoints[i], route2.waypoints[i]);
+		outcome = doubleCompare(route1.name, route1.waypoints[i], route2.name, route2.waypoints[i]);
 		if (outcome) display("Waypoint " + i + " in routes does not match ");
 		}
+	toIgnore= [];
 	return displaying;
 	}
 
@@ -300,6 +306,22 @@ for (i = 0; i < 4; i++) { // construct some waypoints
 	waypoint.position.longitude = -1 - i/10
 	waypoint.iconName = "circle";
 	waypoint.creationDateTime = presentTime;
+	waypoint.nRanges = 0;
+	waypoint.rangeRingSpace = 1;
+	waypoint.iconDescription = "Circle";	
+	waypoint.isNameVisible = false;
+	waypoint.showRings = false;
+	waypoint.rangeRingColour = "#FF0000";
+	waypoint.minScale = 200000;
+	waypoint.maxScale = 150000;
+	waypoint.useMinScale = true;
+	waypoint.arrivalRadius = 0.1;
+	waypoint.isFreeStanding = false;
+	waypoint.isActive = false;
+	waypoint.routeCount = 1;
+	waypoint.plannedSpeed = 5;
+	waypoint.estimatedDeparture = 1234567;
+	waypoint.tideStation = "Dover";
 	newRoute.waypoints.push(waypoint);
 	}
 try { GUID = newRoute.add();}
@@ -323,12 +345,13 @@ retrievedRoute.to = "New to string";
 retrievedRoute.waypoints[1].position.longitude += 1;	// shift position of existing routepoint
 retrievedRoute.waypoints[1].position.latitude += -1;
 // replace a route point
-replacementWP = new Waypoint();
+replacementWP = copyObject(retrievedRoute.waypoints[2]);
 replacementWP.markName = "ReplacedMark";
 replacementWP.description = "Replaced Description";
 replacementWP.position.latitude = 50;
 replacementWP.position.longitude = 3;
 replacementWP.iconName = "anchor";
+replacementWP.iconDescription = "Anchor";
 routepointReplaced = 2;
 replacedWpGUID = retrievedRoute.waypoints[routepointReplaced].GUID;
 retrievedRoute.waypoints[routepointReplaced] = replacementWP;
@@ -476,5 +499,7 @@ else {
 	}
 
 scriptResult(hadErrors ? "Had errors":"Tests ran to completion");
+
+
 
 

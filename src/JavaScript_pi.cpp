@@ -741,6 +741,7 @@ bool JavaScript_pi::MouseEventHook(wxMouseEvent &event){    // handle mouse even
 						duk_push_string(ctx, context->object_ident.c_str());
 						duk_put_prop_literal(ctx, -2, (context->object_type == HostApi121::PiContextObjectType::kObjectAisTarget) ? "MMSI" : "GUID");
                     	}
+                    else duk_push_null(ctx);
 
 					// extra undocumented arguments for diagnostic purposes
 					duk_push_number(ctx, event.GetClickCount());	// 4th is click count					

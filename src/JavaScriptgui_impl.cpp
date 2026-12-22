@@ -16,7 +16,6 @@
 #include "JavaScript_pi.h"
 #include "JavaScriptgui_impl.h"
 #include <wx/wx.h>
-#include <wx/arrimpl.cpp>
 #include <wx/button.h>
 #include "ocpn_plugin.h"
 #include "trace.h"
@@ -24,8 +23,6 @@
 #include "wx/window.h"
 #include "wx/socket.h"
 #include <wx/clipbrd.h>
-
-#define FAIL(X) do { error = X; goto failed; } while(0)
 
 extern JavaScript_pi *pJavaScript_pi;
 bool IsModifierDown(int key);
@@ -110,14 +107,10 @@ void Console::OnLoad( wxCommandEvent& event ) { // we are to load a script
 
 void Console::OnSaveAs( wxCommandEvent& event ) {
     int response = wxID_CANCEL;
-//***    wxArrayString file_array;
-    wxString fileName, filePath;
-//***    wxTextFile ourFile;
-//***   wxString lineOfData;
-    wxFileName fileDirectory("");
-    wxFileName savedPath(m_fileStringBox->GetValue());
-//***    wxDialog query;
-    
+    wxString fileName, filePath;    
+    wxFileName fileDirectory(pJavaScript_pi->mCurrentDirectory);
+	wxFileName savedPath(m_fileStringBox->GetValue());
+	if (!savedPath.GetPath().IsEmpty()) fileDirectory.SetPath(savedPath.GetPath()); 
     if (m_Script->IsEmpty()) return;    
     fileName = savedPath.GetFullName();	// pick up filename if one exists, else empty string
 	if (IsModifierDown(JS_KEY_SHIFT) && IsModifierDown(JS_KEY_OPTION)){	// To save to built-in directory
@@ -132,7 +125,7 @@ void Console::OnSaveAs( wxCommandEvent& event ) {
     response = SaveAsConsole.ShowModal();
     if( response == wxID_OK ) {
         filePath = SaveAsConsole.GetPath();
-        if (!filePath.EndsWith(".js")) filePath += ".js";
+        if (!filePath.Lower().EndsWith(".js")) filePath += ".js";
         if (m_Script->SaveFile(filePath, wxTEXT_TYPE_ANY)) {
             TRACE(3, wxString::Format("Saved to  %s", filePath));
             m_fileStringBox->SetValue(wxString(filePath));
@@ -149,11 +142,6 @@ void Console::OnSaveAs( wxCommandEvent& event ) {
     }
 
 void Console::OnSave( wxCommandEvent& event ) {
-   //*** wxArrayString file_array;
-   //*** wxString fileName;
-    //*** wxTextFile ourFile;
-    //*** wxString lineOfData;
-   //*** wxDialog query;
 	if (m_Script->IsEmpty()) return;
 	mFileString = m_fileStringBox->GetValue();
     if ((   mFileString != "") && wxFileExists(mFileString) && !isURLfileString(mFileString)) {
@@ -310,9 +298,6 @@ void Console::OnClose(wxCloseEvent& event) {
 		}
     }
 
-static wxString dummyMessage, message_id;
-wxDialog* dialog;
-
 void Console::OnHelp( wxCommandEvent& event){
     extern JavaScript_pi *pJavaScript_pi;
     
@@ -331,16 +316,15 @@ void Console::HandleTimer(wxTimerEvent& event){
 	int id = event.GetId();
 	if (mCallbacks.empty()) return;
 	std::shared_ptr<callbackEntry> pEntry = getCallbackEntry(id, false);
-	if (!pEntry){
-		message(STYLE_RED, "HandleTimer - program error - failed to match id");
+	if (!pEntry || !pEntry->timer){
+		message(STYLE_RED, "HandleTimer - program error - failed to match id or no timer");
 		return;
 		}
 	void* heapptr = pEntry->func_heapptr;
 	wxString parameter = pEntry->parameter;
-//	mWaitingCached = false;
+	TRACE(75, wxString::Format("mCallbacks entry IsOneShot %s", pEntry->timer->IsOneShot()?"True":"False"));
 	duk_push_string(mpCtx, parameter.c_str());
 	Completions outcome = executeCallableNargs(heapptr, 1);
-	TRACE(75, wxString::Format("mCallbacks entry IsOneShot %s", pEntry->timer->IsOneShot()?"True":"False"));
 	if (!isBusy()) wrapUp(outcome);
 	return;
 	};
@@ -359,8 +343,7 @@ void Console::HandleNMEA0183(ObservedEvt& ev, int id) {
     wxString sentence = wxString(GetN0183Payload(nmeaId, ev));
 	bool OK = checkNMEAsum(sentence);
 	size_t starPos = sentence.find("*");
-	sentence = sentence.SubString(0, starPos-1); // truncate at * onwards
-	duk_push_object(mpCtx);
+	if (starPos != wxString::npos) sentence = sentence.SubString(0, starPos-1);	duk_push_object(mpCtx);
 	duk_push_string(mpCtx, sentence.c_str());
 		duk_put_prop_literal(mpCtx, -2, "value");
 	duk_push_boolean(mpCtx, OK);
@@ -388,9 +371,9 @@ void Console::HandleNMEA2k(ObservedEvt& ev, int id) {
 	unsigned int pgn = payload[3] | (payload[4] << 8) | (payload[5] << 16);
 	duk_push_array(mpCtx);	// 1st arg will be data array
 	int j = 0;
-	int count = payload.size();
+	size_t count = payload.size();
 	if (((count - payload.at(12) - 13) == 1) && (payload.back() == 85)) count--;	// drop any crc if present
-	for (int i = 0; i < count; i++){
+	for (size_t i = 0; i < count; i++){
 		duk_push_uint(mpCtx, payload.at(i));
 		duk_put_prop_index(mpCtx, -2, j++);
 		}
@@ -439,7 +422,7 @@ void Console::HandleNavdata(ObservedEvt& ev, int messageId) {
 	// Probably a thread sequence phenomenon.
 	// So we will ignore the entry not being found - no message unless debugging
 	if (!pEntry){
-		message(STYLE_RED, wxString::Format("HandleNotifiction - program error - failed to match id %i", messageId));
+		message(STYLE_RED, wxString::Format("HandleNotification - program error - failed to match id %i", messageId));
 		return;
 		}
 	void* heapptr = pEntry->func_heapptr;
@@ -467,7 +450,7 @@ void Console::HandleNavdata(ObservedEvt& ev, int messageId) {
     }
     
 void Console::HandleMessage(ObservedEvt& ev, int messageId) {
-//***    wxString ptrToString(Console* address);
+    if (!isWaiting()) return;  // ignore if we are not waiting on something.  Should not be - just being safe
 	std::shared_ptr<callbackEntry> pEntry = getCallbackEntry(messageId, false);
 	// It turns out that this method is sometimes called even after the entry has been removed
 	// Probably a thread sequence phenomenon.

@@ -39,7 +39,7 @@ function again2(){
 
 function display(notifications){
 	print("Notification count: ", notifications.length, "\n");
-//	for (var i = 0; i < notifications.length; i++) print(notifications[i], "\n");
+	for (var i = 0; i < notifications.length; i++) print(notifications[i], "\n");
 	}
 
 function handle1(note){
@@ -52,13 +52,14 @@ function handle2(note){
 	}
 
 function summarise(){
+	print("Entered summarise\n");
 	onSeconds();
 	OCPNonNotificationAction();
 	notifications = OCPNgetNotifications();
 	for (var i = 0; i < notifications.length; i++)
 		OCPNackNotification(notifications[i].GUID);
 	print("Wrapping up\n");
-	if ((errors == 0) && (count == 8)) scriptResult("Notes OK");
+	if ((errors == 0) && (count == 8)) scriptResult("Notifications OK");
 	else scriptResult("Errors:" + errors + " count:" + count);
 	}
 

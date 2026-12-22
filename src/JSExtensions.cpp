@@ -28,6 +28,9 @@
 #include <wx/utils.h>
 #include "jsDialog.h"
 #include <wx/socket.h>
+#include <climits>
+#include <cmath>
+#include <limits>
 
 /*  On hold for now - cannot find a way of handling the variable arguments
  // sprintf function
@@ -107,7 +110,8 @@ wxString js_formOutput(duk_context *ctx){
             	if (duk_is_ecmascript_function(ctx, i)){
             		output += "<func>";
             		duk_get_prop_string(ctx, i, "name");
-            		output += duk_get_string(ctx, -1);
+            		const char* name = duk_get_string(ctx, -1);
+					if (name) output += name;
             		duk_pop(ctx);
             		}
             	else {
@@ -292,25 +296,34 @@ void onMove(wxMoveEvent & event){
 	}
 	
 static duk_ret_t duk_message(duk_context *ctx) {   // show modal dialogue
-    // messageBox(message [, caption, "YesNo"]);
+    // messageBox(message [, "YesNo", caption]);
     // NB This feature should be able to use wxMessageBox() and would be very much simpler
     // But wxMessageBox cannot be cancelled (EndModal()) as needed by consoleClose
     // So we implement it with wxDialog and cope with the complexity, including having to have a handler for "YesNo" above
-    wxString buttonType;
-    int answer;
-    Console *pConsole = findConsoleByCtx(ctx);
-    wxString ok = "OK";
-    wxString yesNo = "YesNo";
-    wxString caption = "JavaScript " + pConsole->mConsoleName;
     duk_idx_t nargs = duk_get_top(ctx);  // number of args in call
+    Console *pConsole = findConsoleByCtx(ctx);
     if (nargs > 3) {
 		pConsole->prep_for_throw(ctx, "messageBox called with invalid number of args");
 		duk_throw(ctx);
-	}
+		}
+    if (nargs < 1 || !duk_is_string(ctx, 0)) {
+        pConsole->prep_for_throw(ctx, "messageBox requires a message string");
+        duk_throw(ctx);
+        }
+    if (nargs > 2 && !duk_is_string(ctx, 2)) {
+        pConsole->prep_for_throw(ctx, "messageBox caption must be a string");
+        duk_throw(ctx);
+        }
+
+    wxString buttonType;
+    int answer;    
+    wxString ok = "OK";
+    wxString yesNo = "YesNo";
+    wxString caption = "JavaScript " + pConsole->mConsoleName;
     wxString message = duk_get_string(ctx, 0);
     message = JScleanOutput(message);	// internally, we are using PSEUDODEGREE to represent degree - convert any back
     if (nargs > 1){
-        wxString arg2 = duk_get_string(ctx,1);
+        wxString arg2 = duk_require_string(ctx,1);
         if (arg2 == yesNo) buttonType = arg2;
         else if ((arg2 == ok) || (arg2 == wxEmptyString)) buttonType = ok;
         else {
@@ -319,7 +332,7 @@ static duk_ret_t duk_message(duk_context *ctx) {   // show modal dialogue
         	}
         }
     else buttonType = ok;
-    if (nargs > 2) caption = duk_get_string(ctx, 2);
+    if (nargs == 3) caption = duk_get_string(ctx, 2);
     duk_pop_n(ctx, nargs);
     // we attach this dialogue to the canvas window so console not forced to front on dismiss
 	wxDialog *dialog = new wxDialog(pJavaScript_pi->m_parent_window, wxID_ANY, caption, wxDefaultPosition, wxDefaultSize,   wxRESIZE_BORDER | wxCAPTION | wxSTAY_ON_TOP);
@@ -421,11 +434,11 @@ static duk_ret_t duk_read_text_file(duk_context *ctx) {  // read in a text file
     wxString JScleanString(wxString line);
     Console *pConsole = findConsoleByCtx(ctx);
     
-    filePath = duk_to_string(ctx,0);
+    filePath = duk_require_string(ctx,0);
     duk_pop(ctx);  // finished with that
 	filePath = resolveFileName(filePath, pConsole, 0);
 	if (filePath == wxEmptyString) {
-		pConsole->prep_for_throw(ctx, result);
+		pConsole->prep_for_throw(ctx, "readTextFile: no file selected");
 		duk_throw(ctx);
 		}
     result = getTextFile(filePath, &text, 10);
@@ -444,10 +457,10 @@ static duk_ret_t duk_write_text_file(duk_context *ctx) {  // write a text file
     wxFileName filePath;
     Console *pConsole = findConsoleByCtx(ctx);
     
-    text = duk_to_string(ctx, 0);
+    text = duk_require_string(ctx, 0);
     text = JScleanOutput(text);
-    fileNameGiven = duk_to_string(ctx,1);
-    int access = (FileOptions)duk_to_int(ctx, 2);
+    fileNameGiven = duk_require_string(ctx,1);
+    int access = (FileOptions)duk_require_int(ctx, 2);
     duk_pop_3(ctx);  // finished with arguments
     if ((access < 0) || (access > 2)) {
 		pConsole->prep_for_throw(ctx, wxString::Format("writeTextFile access %i invalid", access));
@@ -456,9 +469,9 @@ static duk_ret_t duk_write_text_file(duk_context *ctx) {  // write a text file
     std::vector<wxFile::OpenMode> modes {wxFile::write_excl, wxFile::write, wxFile::write_append};	// bespoke list
     wxFile::OpenMode mode = modes[access];
     fileString = resolveFileName(fileNameGiven, pConsole, mode);
-    if ((fileNameGiven.substr(0, 1) == "?") && (access = 0)){	// write_excl && "?"
+    if ((fileNameGiven.substr(0, 1) == "?") && (access == 0)){	// write_excl && "?"
     	// if file already exists and we are here, user must have chosen to overwrite it, so we allow it to overwrite in next bit
-    	mode = wxFile::write;	
+    	access = 1;	
     	}
     wxFile* theFile = new wxFile();
     bool OK;
@@ -476,6 +489,8 @@ static duk_ret_t duk_write_text_file(duk_context *ctx) {  // write a text file
 		pConsole->prep_for_throw(ctx, "writeTextFile failed to write text");
 		duk_throw(ctx);
 		}
+	theFile->Close();
+	delete theFile;
     return 0;
     };
 
@@ -555,21 +570,26 @@ void setupSeconds(duk_context *ctx, bool persistant){
 	// called with onSeconds(function, time [, parameter])
     Console* pConsole = findConsoleByCtx(ctx);
 	duk_idx_t nargs = duk_get_top(ctx);  // number of args in call
-	if (duk_is_callable(ctx, 0) && duk_is_number(ctx, 1)){
-		wxString argument = wxEmptyString;
-		if (pConsole->mStatus.test(INEXIT)) {
-			pConsole->prep_for_throw(ctx, "onSeconds within onExit function");
+	if (duk_is_callable(ctx, 0)){
+		if (!duk_is_number(ctx, 1)){
+			pConsole->prep_for_throw(ctx, "onSeconds called without time");
 			duk_throw(ctx);
 			}
-		if (!duk_is_callable(ctx, 0)) {
-			pConsole->prep_for_throw(ctx, "onSeconds first argument must be callable");
+		if (pConsole->mStatus.test(INEXIT)) {
+			pConsole->prep_for_throw(ctx, "onSeconds within onExit function");
 			duk_throw(ctx);
 			}
 		if (nargs > 3) {
 			pConsole->prep_for_throw(ctx, "onSeconds requires no more than three arguments");
 			duk_throw(ctx);
 			}
-		int timeInt = (int) (duk_get_number(ctx, 1) * 1000);	//interval in msec
+		double seconds = duk_get_number(ctx, 1);	//time in seconds
+		if (!std::isfinite(seconds) || seconds <= 0 || seconds > (double)INT_MAX / 1000.0) {
+		    pConsole->prep_for_throw(ctx, "Invalid timer interval");
+ 			 duk_throw(ctx);
+    		}
+		int timeMs = (int)std::ceil(seconds * 1000.0);	//interval in msec
+		wxString argument = wxEmptyString;
 		if (nargs == 3) argument = duk_to_string(ctx, 2);
 		std::shared_ptr<callbackEntry> pEntry = pConsole->newCallbackEntry(CB_TIMER);
 		pEntry->func_heapptr = duk_get_heapptr(ctx, 0);
@@ -577,12 +597,17 @@ void setupSeconds(duk_context *ctx, bool persistant){
 		pEntry->timer = make_shared<wxTimer>();
 		pEntry->id = pEntry->timer->GetId();
 		pEntry->persistant = persistant;	// not actually used with timer but record for dump etc.
-		pEntry->timer->Start(timeInt, persistant ? wxTIMER_CONTINUOUS : wxTIMER_ONE_SHOT);
 		pEntry->timer->Bind(wxEVT_TIMER, &Console::HandleTimer, pConsole);
-//		pConsole->// mCallbacks.push_back(pEntry);
+		bool ok = pEntry->timer->Start(timeMs, persistant ? wxTIMER_CONTINUOUS : wxTIMER_ONE_SHOT);
+		if (!ok) {
+			pConsole->mCallbacks.pop_back(); // don't need this anymore
+			duk_pop_n(ctx, nargs);
+			pConsole->prep_for_throw(ctx, "Unable to start timer");
+ 			duk_throw(ctx);
+    		}
 		pConsole->mWaitingCached = false;
 		TRACE(66, wxString::Format("setTimedCallback time %i,  argument %s mCallBacks length %i",
-			timeInt, argument, pConsole->mCallbacks.size()));
+			timeMs, argument, pConsole->mCallbacks.size()));
 		duk_pop_n(ctx, nargs);	// finished with call
 		duk_push_int(ctx, pEntry->id); 	
 		}
@@ -604,8 +629,15 @@ static duk_ret_t duk_timeAlloc(duk_context *ctx) {   // time allocation
     wxLongLong timeLeft =  pConsole->m_pcall_endtime - wxGetUTCTimeMillis();
     if (timeLeft < 0)  timeLeft = 0;    // have captured time left
         if (duk_get_top(ctx) > 0 ){
-        // was called with argument - us to set new allocatins
-            pConsole->m_time_to_allocate = duk_get_int(ctx, -1);
+        // was called with argument - use to set new allocatins
+        double requested = duk_get_number(ctx, -1);
+        if (!duk_is_number(ctx, -1) || !std::isfinite(requested) ||
+                requested < 0 || requested > (double)INT_MAX) {
+            pConsole->prep_for_throw(ctx, "timeAlloc requires a value between 0 and INT_MAX");
+            duk_throw(ctx);
+            }
+        int allocation = (int)requested;
+        pConsole->m_time_to_allocate = allocation;
         duk_pop(ctx);
         }
     pConsole->m_pcall_endtime = wxGetUTCTimeMillis() + pConsole->m_time_to_allocate;  // grant more time
@@ -616,7 +648,6 @@ static duk_ret_t duk_timeAlloc(duk_context *ctx) {   // time allocation
 static duk_ret_t duk_stopScript(duk_context *ctx) {
     duk_idx_t nargs = duk_get_top(ctx);  // number of args in call
     Console *pConsole = findConsoleByCtx(ctx);
-    pConsole->mStatus.set(STOPPED);
     if (pConsole->mModalCount > 0){
     	// There is a modal window about - cannot stop
     	pConsole->message(STYLE_RED, _("stopScript - cannot stop as have modal window"));
@@ -626,6 +657,7 @@ static duk_ret_t duk_stopScript(duk_context *ctx) {
 		pConsole->prep_for_throw(ctx, "stopScript within onExit function");
 		duk_throw(ctx);
 		}
+	pConsole->mStatus.set(STOPPED);	
 	pConsole->clearCallbacks(); 
     if (nargs > 0){
         pConsole->m_result = duk_safe_to_string(ctx, -1);
@@ -644,7 +676,7 @@ Console* getConsoleWithOptionalNameOnStack(duk_context *ctx){
     wxString consoleName;
     
     if (nargs > 0){
-        consoleName = duk_get_string(ctx, 0);
+    	consoleName = duk_require_string(ctx, 0);
         duk_pop(ctx);
         pConsole = findConsoleByName(consoleName);
         if (!pConsole) throwErrorByCtx(ctx, "No console with name " + consoleName);
@@ -683,7 +715,7 @@ static duk_ret_t duk_consolePark(duk_context *ctx) {
 	wxString consoleName;	// console to park
 	 
 	if (nargs > 0) {
-		consoleName = duk_get_string(ctx, 0);
+		consoleName = duk_require_string(ctx, 0);
 		duk_pop(ctx);	// pop console name
 		pConsole = findConsoleByName(consoleName);
 		if (pConsole == nullptr) throwErrorByCtx(ctx, "consolPark called with non-existant console name: " + consoleName);
@@ -706,7 +738,7 @@ static duk_ret_t duk_consoleName(duk_context *ctx) {
     Console* pConsole = findConsoleByCtx(ctx);
     if (nargs > 1){pConsole->prep_for_throw(ctx, "consoleName has more than 1 argument"); duk_throw(ctx);}
     if (nargs == 1){	// have proposed new name
-    	newName = duk_get_string(ctx, 0);
+    	newName = duk_require_string(ctx, 0);
     	duk_pop(ctx);
         outcome = checkConsoleName(newName, pConsole);
         if (outcome != "") {
@@ -751,7 +783,7 @@ duk_ret_t chain_script(duk_context* ctx){
     
     outcome = getTextFile(fileString, &script, 10);
     if(outcome != wxEmptyString) {
-		pConsole->prep_for_throw(ctx, _("getBrief found no brief"));
+		pConsole->prep_for_throw(ctx, "Chain script - link invalid " + outcome);
 		duk_throw(ctx);
 		}
     pConsole->m_Script->SetValue(script);
@@ -792,6 +824,10 @@ static duk_ret_t duk_onExit(duk_context *ctx){
     Console *pConsole = findConsoleByCtx(ctx);
     if (pConsole->mStatus.test(INEXIT)) {
 		pConsole->prep_for_throw(ctx, "onExit within onExit function");
+		duk_throw(ctx);
+		}
+	if (duk_get_top(ctx) > 0 && !duk_is_callable(ctx, 0)) {
+		pConsole->prep_for_throw(ctx, "onExit requires a handler");
 		duk_throw(ctx);
 		}
     pConsole->m_exitHandler = duk_get_heapptr(ctx, 0);
@@ -840,7 +876,7 @@ static duk_ret_t duk_execute(duk_context *ctx){
 	size_t i;
 	
 	duk_idx_t nargs = duk_get_top(ctx);  // number of args in call
-	command = duk_get_string(ctx, 0);
+	command = duk_require_string(ctx, 0);
 	duk_idx_t env_obj_idx {1};	// where the env object is if present
 	if(duk_is_object_coercible(ctx, env_obj_idx)){	// yes - given environment variables
 		wxArrayString keys;
@@ -850,16 +886,19 @@ static duk_ret_t duk_execute(duk_context *ctx){
 		for (i = 0; i < keys.GetCount(); i++){
 			wxString key = keys[i];
 			duk_push_string(ctx, key);
-			if (duk_get_prop(ctx, env_obj_idx)){	// key exists
-				wxString value = duk_get_string(ctx, -1);
+			bool exists = duk_has_prop(ctx, env_obj_idx);
+			duk_pop(ctx);			
+			if (exists) {
+				duk_get_prop_string(ctx, env_obj_idx, key);
+				wxString value = duk_require_string(ctx, -1);
 				if (key == "PWD") execEnv.cwd = value;
 				else execEnv.env[key] = value;
+				duk_pop(ctx);
 				}
-			}
-	 	
+			} 	
 	 	}
 	 	
-	 if (nargs >= 2) ignoreErrors = duk_get_boolean(ctx, 2);		
+	 if (nargs >= 3) ignoreErrors = duk_require_boolean(ctx, 2);		
 	duk_pop_n(ctx, nargs);
 	
 	long pid = wxExecute(command, output, errors, flags, &execEnv);
@@ -885,7 +924,7 @@ static duk_ret_t duk_execute(duk_context *ctx){
 			wxString errorMessage;
 			if (pid < 0) errorMessage = "execute unable to launch process";
 			else errorMessage = "execute " + errorString.c_str();
-			duk_push_error_object(ctx, DUK_ERR_TYPE_ERROR, errorString);
+			duk_push_error_object(ctx, DUK_ERR_TYPE_ERROR, errorMessage);
 			duk_throw(ctx);
 			}		
 		}
@@ -900,23 +939,27 @@ static duk_ret_t duk_get_fileString(duk_context *ctx){	// file dialogue to get f
 	wxString resolveFileName(wxString inputName, Console* pConsole, int mode);
     Console *pConsole = findConsoleByCtx(ctx);
 	duk_idx_t nargs = duk_get_top(ctx);  // number of args in call
-	wxString file = duk_get_string(ctx, 0);
-	int mode;
-	if (nargs > 1) mode = duk_get_int(ctx, 1);
-	else mode = 0;
+	if ((nargs < 1) || (nargs > 2)){
+		pConsole->prep_for_throw(pConsole->mpCtx, "getFileString requires 1 or 2 arguments");
+		duk_throw(pConsole->mpCtx);
+		}
+	wxString file = duk_require_string(ctx, 0);
+	int mode = 0;
+	if (nargs > 1) mode = duk_require_int(ctx, 1);
 	duk_pop_n(ctx, nargs);
 	wxString resolved = resolveFileName(file, pConsole, mode);
 	duk_push_string(ctx,resolved);
 	return 1;
 	}
 	
-int findFileIndex(Console *pConsole, int id){
+int findFileIndex(Console *pConsole, int id, bool finalising = false){
 	// given id, return index of entry in vector
 	int index;
 	int count = pConsole->m_wxFileFcbs.size();
 	for (index = 0; index < count; index ++){
 		if (pConsole->m_wxFileFcbs[index].id == id) return index;
 		}
+	if (finalising) return -1;
 	pConsole->prep_for_throw(pConsole->mpCtx, "_wxFile failed to match id");
 	duk_throw(pConsole->mpCtx);
 	return 1;	// to keep compiler happy
@@ -929,16 +972,20 @@ duk_ret_t clearFileEntry(duk_context *ctx){
 	duk_get_prop_literal(ctx, -1, "id");
 	int id = duk_get_int_default(ctx, -1, -1);	// index for this object
 	TRACE(99, wxString::Format("Finaliser got id:%i", id));
+	duk_pop_2(ctx);
 	if (id == -1) {
 		pConsole->message(STYLE_RED, "_wxFile failed to get id in finaliser");
 		return 0;
 		}
-	int index = findFileIndex(pConsole, id);
+	int index = findFileIndex(pConsole, id, true);	// avoid throwing error in here
 	TRACE(99, wxString::Format("Finaliser got index:%i", index));
+	if (index < 0) {
+		pConsole->message(STYLE_RED, "_wxFile entry not found in finaliser");
+		return 0;
+		}
 	pConsole->m_wxFileFcbs[index].pFile->Flush();
 	delete pConsole->m_wxFileFcbs[index].pFile;
 	pConsole->m_wxFileFcbs.erase(pConsole->m_wxFileFcbs.begin() + index);
-	duk_pop_2(ctx);
 	return 0;
 	}
 	
@@ -952,14 +999,18 @@ We achieve this by setting up a finaliser 'clearFileEntry' for the JavaScript Fi
     Console *pConsole = findConsoleByCtx(ctx);
     wxString JScleanString(wxString given);
 	duk_idx_t nargs = duk_get_top(ctx);  // number of args in call
-	int action = duk_get_number(ctx, 0);
+	int action = duk_require_int(ctx, 0);
 	switch (action){
 		case 0:	{ // construct
-			// call was ( 0, this, filesString[, mode])
+			// call was ( 0, this, filesString, mode)
 //			FileOptions options;
 			std::vector<wxFile::OpenMode> openMode {wxFile::read, wxFile::write, wxFile::read_write, wxFile::write_append, wxFile::write_excl};	
 			wxString fileString = duk_to_string(ctx, 2);
-			int mode =  duk_get_int(ctx, 3);
+			int mode =  duk_require_int(ctx, 3);
+			if (mode < 0 || mode > 4) {
+			    pConsole->prep_for_throw(ctx, "_wxFile invalid mode");
+  				duk_throw(ctx);
+ 			 	}
 			wxString filePath = resolveFileName(fileString, pConsole,  mode);
 			if (filePath == wxEmptyString) {
 				pConsole->prep_for_throw(ctx, "_wxFile unable to resolve fileString " + fileString);
@@ -969,10 +1020,11 @@ We achieve this by setting up a finaliser 'clearFileEntry' for the JavaScript Fi
 			control.pFile = new wxFile;
 			bool ok;
 			if (mode == 1) ok = control.pFile->Create(filePath, true);	// overwrite any existing file
-			else if (mode == 5) ok = control.pFile->Create(filePath, false);	// create - file must not exist
+			else if (mode == 4) ok = control.pFile->Create(filePath, false);	// create - file must not exist
 			else ok = control.pFile->Open(filePath, openMode[mode]);
 			if (!ok) {
 				pConsole->prep_for_throw(ctx, wxString::Format("_wxFile unable to open file %s error %d", filePath, control.pFile->GetLastError()));
+				delete control.pFile;
 				duk_throw(ctx);
 				}
 			pConsole->m_wxFileFcbs.push_back(control);
@@ -990,21 +1042,51 @@ We achieve this by setting up a finaliser 'clearFileEntry' for the JavaScript Fi
 			return 1;
 			}
 		case 1: {	// Seek - call was (1, id, offset)
-			int id = duk_get_number(ctx, 1);
-			wxFileOffset offset = duk_get_int(ctx, 2);
+			int id = duk_require_int(ctx, 1);
+			double requestedOffset = duk_require_number(ctx, 2);
+			// offset could be too big to use int, so we use double but ther are hazards with thar
+			// On a 64-bit signed wxFileOffset, converting its maximum value to double rounds it up to \(2^{63}\)
+			// Consequently, a requested offset of exactly \(2^{63}\) passes the check, but cannot be represented by wxFileOffset.
+			// Converting it to that type has undefined behaviour.
+			// The upper limit must be exclusive: the double representation of INT64_MAX rounds up to \(2^{63}\), which must be rejected.
+			if (!std::isfinite(requestedOffset) ||
+				std::trunc(requestedOffset) != requestedOffset ||
+				requestedOffset < static_cast<double>(std::numeric_limits<wxFileOffset>::min()) ||
+				requestedOffset >= -static_cast<double>(std::numeric_limits<wxFileOffset>::min())){
+				pConsole->prep_for_throw(ctx, "_wxFile invalid offset");
+				duk_throw(ctx);
+				}
+				
+			wxFileOffset offset = static_cast<wxFileOffset>(requestedOffset);
+			duk_pop_n(ctx, nargs);	// clear call args
+			wxFileFcb control = pConsole->m_wxFileFcbs[findFileIndex(pConsole, id)];
+			if (offset >= 0) offset = control.pFile->Seek(offset);
+			else offset = control.pFile->SeekEnd(offset);
+//***
+/*			
+			if (!std::isfinite(requestedOffset) ||
+				std::trunc(requestedOffset) != requestedOffset ||
+				requestedOffset < static_cast<double>(std::numeric_limits<wxFileOffset>::min()) ||
+				requestedOffset > static_cast<double>(std::numeric_limits<wxFileOffset>::max())){
+				pConsole->prep_for_throw(ctx, "_wxFile invalid offset");
+				duk_throw(ctx);
+				}
+			wxFileOffset offset = static_cast<wxFileOffset>(requestedOffset);
 			duk_pop_n(ctx, nargs);	// clear call args
 			wxFileFcb control = pConsole->m_wxFileFcbs[findFileIndex(pConsole, id)];
 			if (offset >= 0) offset =  control.pFile->Seek(offset);
 			else offset =  control.pFile->SeekEnd();
+*/			
+			
 			if (offset == wxInvalidOffset) {
 				pConsole->prep_for_throw(ctx, "_wxFile invalid offset");
 				duk_throw(ctx);
 				}
-			duk_push_int(ctx, offset);
+			duk_push_number(ctx, static_cast<double>(offset));	// to handle 64-bit offset
 			return 1;
 			}
 		case 2: {	// return current offset - call was (2, id)
-			int id = duk_get_number(ctx, 1);
+			int id = duk_require_int(ctx, 1);
 			duk_pop_n(ctx, nargs);	// clear call args
 			wxFileFcb control = pConsole->m_wxFileFcbs[findFileIndex(pConsole, id)];
 			wxFileOffset offset = control.pFile->Tell();
@@ -1012,18 +1094,18 @@ We achieve this by setting up a finaliser 'clearFileEntry' for the JavaScript Fi
 				pConsole->prep_for_throw(ctx, "_wxFile invalid offset");
 				duk_throw(ctx);
 				}
-			duk_push_int(ctx, offset);
+			duk_push_number(ctx, static_cast<double>(offset));	// to handle 64-bit offset
 			return 1;
 			}
 		case 3: {	// check for eof - call was (3, id)
-			int id = duk_get_number(ctx, 1);
+			int id = duk_require_int(ctx, 1);
 			duk_pop_n(ctx, nargs);	// clear call args
 			wxFileFcb control = pConsole->m_wxFileFcbs[findFileIndex(pConsole, id)];
 			duk_push_boolean(ctx, control.pFile->Eof());
 			return 1;
 			}
 		case 4: { // getAllText  call was (4, id)
-			int id = duk_get_number(ctx, 1);
+			int id = duk_require_int(ctx, 1);
 			duk_pop_n(ctx, nargs);	// clear call args
 			wxFileFcb control = pConsole->m_wxFileFcbs[findFileIndex(pConsole, id)];
 			wxString data;
@@ -1043,11 +1125,11 @@ We achieve this by setting up a finaliser 'clearFileEntry' for the JavaScript Fi
 				pConsole->prep_for_throw(ctx, "_wxFile get no count");
 				duk_throw(ctx);
 				}
-			int id = duk_get_number(ctx, 1);
-			size_t count = duk_get_number(ctx, 2);
+			int id = duk_require_int(ctx, 1);
+			size_t count = duk_require_uint(ctx, 2);
 			duk_pop_n(ctx, nargs);	// clear call args
 			wxFileFcb control = pConsole->m_wxFileFcbs[findFileIndex(pConsole, id)];
-			if (count < 1) {
+			if ((count < 1) || (count > 1000000)){
 				pConsole->prep_for_throw(ctx, "_wxFile get invalid count");
 				duk_throw(ctx);
 				}
@@ -1065,13 +1147,13 @@ We achieve this by setting up a finaliser 'clearFileEntry' for the JavaScript Fi
 				data = JScleanString(data);
 				duk_push_string(ctx, data);
 				}
-			else duk_push_buffer_object(ctx, -1, 0, count, DUK_BUFOBJ_UINT8ARRAY);
+			else duk_push_buffer_object(ctx, -1, 0, got, DUK_BUFOBJ_UINT8ARRAY);
 			return 1;
 			}			
 		case 7: // write text
 			{ // call was (7, id, string)
-			int id = duk_get_number(ctx, 1);
-			wxString data = duk_get_string(ctx, 2);
+			int id = duk_require_int(ctx, 1);
+			wxString data = duk_require_string(ctx, 2);
 			duk_pop_n(ctx, nargs);	// clear call args
 			data = JScleanOutput(data);
 			wxFileFcb control = pConsole->m_wxFileFcbs[findFileIndex(pConsole, id)];
@@ -1081,28 +1163,29 @@ We achieve this by setting up a finaliser 'clearFileEntry' for the JavaScript Fi
 			}
 		case 8:	//write bytes
 			{ // call was 8, id, data)
-			int id = duk_get_number(ctx, 1);
+			int id = duk_require_int(ctx, 1);
 			size_t bufferSize;
 			void* ptr = duk_get_buffer_data(ctx, 2, &bufferSize);	// get data
-			duk_pop_n(ctx, nargs);	// clear call args
-			TRACE(100, wxString::Format("Write buffer size:%i", bufferSize));
+			TRACE(100, wxString::Format("Write buffer size:%zu", bufferSize));
 			wxFileFcb control = pConsole->m_wxFileFcbs[findFileIndex(pConsole, id)];
 			if (bufferSize < 1) {
 				pConsole->prep_for_throw(ctx, "_wxFile write invalid data length");
 				duk_throw(ctx);
-		}
+				}
 			size_t wrote = control.pFile->Write(ptr, bufferSize);
 			if (wrote != bufferSize) {
 				pConsole->prep_for_throw(ctx, "_wxFile write wrong length");
 				duk_throw(ctx);
-		}
+				}
+			duk_pop_n(ctx, nargs);	// clear call args
 			return 0;
 			}
 		case -1: { // return file Length  call was (-1, id)
-			int id = duk_get_number(ctx, 1);
+			int id = duk_require_int(ctx, 1);
 			duk_pop_n(ctx, nargs);	// clear call args
 			wxFileFcb control = pConsole->m_wxFileFcbs[findFileIndex(pConsole, id)];
-			duk_push_int(ctx, control.pFile->Length());
+			duk_push_number(ctx, static_cast<double>(control.pFile->Length()));	// to handle 64-bit offset
+//***			duk_push_int(ctx, control.pFile->Length());
 			return 1;
 			}						
 		default:
@@ -1194,7 +1277,7 @@ duk_ret_t duk_onAllCloseButton(duk_context *ctx){
 static duk_ret_t cleanString(duk_context *ctx){
 	// string = cleanString(string)
 	wxString JScleanString(wxString given);
-	wxString string = duk_get_string(ctx, 0);
+	wxString string = duk_require_string(ctx, 0);
 	duk_pop(ctx);
 	duk_push_string(ctx, JScleanString(string));
 	return 1;
@@ -1203,7 +1286,7 @@ static duk_ret_t cleanString(duk_context *ctx){
 static duk_ret_t NMEAchecksum(duk_context *ctx){
 	// checkChars = NMEAchecksum(sentence)
 	wxString NMEAchecksum(wxString sentence);	
-	wxString sentence = duk_get_string(ctx, 0);
+	wxString sentence = duk_require_string(ctx, 0);
 	duk_pop(ctx);
 	duk_push_string(ctx, NMEAchecksum(sentence));
 	return 1;
@@ -1234,17 +1317,26 @@ static duk_ret_t onSocketEvent(duk_context *ctx){
 	// returns result on duktape stack
 	duk_idx_t nargs = duk_get_top(ctx);   // number of arguments in call
 	Console* pConsole = findConsoleByCtx(ctx);
+	if (nargs > 3) throwErrorByCtx(ctx, "onSocketEvent has too many arguments");
 	if ((nargs >= 2) && duk_is_callable(ctx, 0)){
 		// id = onSocketEvent(handler, port)
-		if (pConsole->mStatus.test(INEXIT)){
+		if (pConsole->mStatus.test(INEXIT)){		
         	throwErrorByCtx(ctx, "onSocketEvent within onExit");
         	}
+        int port = duk_require_int(ctx, 1);
+		if ((port < 1 || port > 65535)){
+			throwErrorByCtx(ctx, "onSocketEvent invalid port number");
+			}
+		int pollInterval = 500;	//polling interval in msec
+		if (nargs == 3){
+			pollInterval = duk_require_int(ctx, 2);	
+			if (pollInterval <= 0) {
+		 	  	throwErrorByCtx(ctx, "Invalid polling interval");
+ 				}
+    		}
         std::shared_ptr<callbackEntry> pEntry = pConsole->newCallbackEntry(CB_SOCKET);
         pEntry->persistant = true;
 		pEntry->func_heapptr = duk_get_heapptr(ctx, 0);
-		int port = duk_get_number(ctx, 1);
-		int pollInterval = 500;	//polling interval in msec
-		if (nargs == 3) pollInterval = duk_get_number(ctx, 2);		
 		duk_pop_n(ctx, nargs);
 		wxIPV4address addr;
 		addr.AnyAddress();
@@ -1256,13 +1348,17 @@ static duk_ret_t onSocketEvent(duk_context *ctx){
 			wxSOCKET_REUSEADDR |
 			wxSOCKET_BROADCAST);
 		if (!pEntry->datagram.socket->IsOk()){
-			pConsole->prep_for_throw(ctx, wxString::Format("onSocketEvent failed to create socket on port %d", port));
-			duk_throw(ctx);
+			pConsole->mCallbacks.pop_back(); // don't need this anymore
+			throwErrorByCtx(ctx, wxString::Format("onSocketEvent failed to create socket on port %d", port));
 			}
 		pEntry->timer = make_shared<wxTimer>();
 		pEntry->id = pEntry->timer->GetId();
-		pEntry->timer->Start(pollInterval, wxTIMER_CONTINUOUS);
 		pEntry->timer->Bind(wxEVT_TIMER, &Console::PollSocket, pConsole);
+		bool ok = pEntry->timer->Start(pollInterval, wxTIMER_CONTINUOUS);
+		if (!ok) {
+			pConsole->mCallbacks.pop_back(); // don't need this anymore
+			throwErrorByCtx(ctx, "On socket event unable to start polling");
+    		}
 		duk_push_int(ctx, pEntry->id);
 		pConsole->mWaitingCached = false;
 	    }
@@ -1274,48 +1370,57 @@ static duk_ret_t socketSend(duk_context *ctx){
 	// socketSend(id, data [, port, address]);
 	duk_idx_t nargs = duk_get_top(ctx);   // number of arguments in call
 	Console* pConsole = findConsoleByCtx(ctx);
-	callbackID id =  duk_get_number(ctx, 0);
+	if (nargs < 2 || nargs > 4) THROWCONSOLE("socketSend requires 2 to 4 arguments");
+	callbackID id =  duk_require_int(ctx, 0);
 	std::shared_ptr<callbackEntry> pEntry = pConsole->getCallbackEntry(id, false);
-	if (!pEntry) THROWCONSOLE(wxString::Format("socketSend - %d not valid socket id", id));
+	if (!pEntry || (pEntry->type != CB_SOCKET) || !pEntry->datagram.socket) THROWCONSOLE(wxString::Format("socketSend - %d not valid socket id", id));
 	wxIPV4address addr;
 	bool OK;
 	if (nargs == 2){ // reply
-		if (pEntry->datagram.lastSender.IPAddress().IsEmpty())
+		if (pEntry->datagram.lastSender.IPAddress().IsEmpty()){
 			THROWCONSOLE("socketSend - nothing to reply to");
-			addr = pEntry->datagram.lastSender;
+			}
+		addr = pEntry->datagram.lastSender;
 		}
 	else if (nargs >= 3){
-		unsigned int service = duk_get_number(ctx, 2);
-		OK = addr.Service(service);	// port specified
-		if (!OK) THROWCONSOLE(wxString::Format("socketSend - invalid service %d", service));
-		addr.BroadcastAddress();
+		unsigned int port = duk_require_int(ctx, 2);
+		if ((port < 1 || port > 65535)){
+			throwErrorByCtx(ctx, "onSocketEvent invalid port number");
+			}
+		OK = addr.Service(port);	// port specified
+		if (!OK) THROWCONSOLE(wxString::Format("socketSend - invalid port %u", port));
+		addr.Hostname("127.0.0.1");
 		}	
 	if (nargs >= 4){
-		wxString host = duk_get_string(ctx, 3);
+		wxString host = duk_require_string(ctx, 3);
 		OK = addr.Hostname(host);	// address specified
 		if (!OK) THROWCONSOLE(wxString::Format("socketSend - invalid host %s", host));	
 		}
 	TRACE(9876, wxString::Format("socketSend nargs:%d service:%d address:%s", nargs, addr.Service(),addr.IPAddress()));
+	if (!duk_is_string(ctx, 1) && !duk_is_buffer_data(ctx, 1))
+		duk_error(ctx, DUK_ERR_TYPE_ERROR, "socketSend: payload must be a string or buffer");
 	if (duk_is_string(ctx, 1)){
 		wxString text = duk_get_string(ctx, 1);
-		int length = text.size();
-		if (length > 512) THROWCONSOLE(wxString::Format("socketSend - message length %d exceeds maximum 512", length));	
 		wxCharBuffer buf = text.ToUTF8();
-		TRACE(12345, wxString::Format("Will send text: %s with count of %d", text, buf.length()));
+		size_t length = buf.length();
+		if (length > 512) THROWCONSOLE(wxString::Format("socketSend - UTF8 message length %zu exceeds maximum 512", length));	
+	
+		TRACE(12345, wxString::Format("Will send text: %s with count of %zu", text, buf.length()));
 		pEntry->datagram.socket->SendTo(addr, buf.data(), buf.length());
 		}
-	else {	// We have buffer - assume with CBOR data and flag it as such
+	else if (duk_is_buffer_data(ctx, 1)){	// We have buffer - assume with CBOR data and flag it as such
 		duk_size_t length;
 		void* data = duk_get_buffer_data(ctx, 1, &length);
-		if (!data || length == 0){ 	// nothing to send
+		if (length == 0){ 	// nothing to send
 			duk_pop_n(ctx, nargs);
 			duk_push_number(ctx, 0);
 			return 1;
 			 }
+		if (length > 512) THROWCONSOLE(wxString::Format("socketSend - buffer length %zu exceeds maximum 512", length));	
 		wxMemoryBuffer framed;
 		framed.AppendByte(MAGIC_CBOR);
 		framed.AppendData(data, static_cast<size_t>(length));
-		TRACE(12345, wxString::Format("Will send CBOR data with count of %d", framed.GetDataLen()));
+		TRACE(12345, wxString::Format("Will send CBOR data with count of %zu", framed.GetDataLen()));
 		pEntry->datagram.socket->SendTo(addr, framed.GetData(), framed.GetDataLen());
 		}
 	if (pEntry->datagram.socket->Error()){

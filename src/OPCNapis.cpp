@@ -298,7 +298,6 @@ PlugIn_Track * js_duk_to_opcn_track(duk_context *ctx, bool createGUID){
 
 void ocpn_waypoint_to_js_duk(duk_context *ctx, PlugIn_Waypoint_ExV2 *p_waypoint){
     // constructs a JavaScript waypoint from an ocpn waypoint leaving it on the top of the stack
-    Plugin_Hyperlink *p_hyperlink = new Plugin_Hyperlink();
     // extra indentation here shows stack depth - do not reformat!
     duk_push_object(ctx); // construct the waypoint object
         duk_push_object(ctx); // construct the waypoint object
@@ -356,7 +355,7 @@ void ocpn_waypoint_to_js_duk(duk_context *ctx, PlugIn_Waypoint_ExV2 *p_waypoint)
         if (p_waypoint->m_HyperlinkList ){  // only attempt this if list of not empty
             wxPlugin_HyperlinkListNode *linknode = p_waypoint->m_HyperlinkList->GetFirst();
             for (duk_idx_t i = 0; linknode; linknode = linknode->GetNext(), i++){
-                    p_hyperlink = linknode->GetData();
+            	Plugin_Hyperlink *p_hyperlink = linknode->GetData();
                     duk_push_object(ctx); // the link object
                         duk_push_string(ctx, p_hyperlink->DescrText);
                             duk_put_prop_literal(ctx, -2, "description");
@@ -368,8 +367,7 @@ void ocpn_waypoint_to_js_duk(duk_context *ctx, PlugIn_Waypoint_ExV2 *p_waypoint)
                     }
             }
         duk_put_prop_literal(ctx, -2, "hyperlinkList");
-    delete p_hyperlink;
-}
+	}
 
 void ocpn_trackpoint_to_js_duk(duk_context *ctx, PlugIn_Waypoint *p_waypoint){
     // constructs a JavaScript trackpoint from an ocpn waypoint leaving it on the top of the stack
@@ -848,7 +846,7 @@ wxString addNMEA0183CheckSum(duk_context *ctx, wxString sentence){// add checksu
 	if (starPos != wxNOT_FOUND){ // yes there is one
 		sentence = sentence.SubString(0, starPos-1); // truncate at * onwards
 		}
-	if  (!(((sentence[0] == '$') || (sentence[0] == '!')) && (sentence[6] == ',')))
+	if  ((sentence.length() < 7 )|| !(((sentence[0] == '$') || (sentence[0] == '!')) && (sentence[6] == ',')))
 		throwErrorByCtx(ctx, "NMEA0183 sentence does not start $....., or !.....,");
 	wxString sum = NMEAchecksum(sentence);
 	sentence = sentence.Append("*");
@@ -1171,9 +1169,6 @@ static duk_ret_t getActiveRouteGUID(duk_context *ctx){ // get GUID of active rou
 
 static duk_ret_t getRouteByGUID(duk_context *ctx) {
     wxString GUID;
-    PlugIn_Waypoint_ExV2 *p_waypoint = new PlugIn_Waypoint_ExV2();
-//    std::unique_ptr<PlugIn_Route_ExV2> p_route;
-
     duk_require_string(ctx,0);
     GUID = duk_get_string(ctx, 0);
     duk_pop(ctx);
@@ -1215,7 +1210,7 @@ static duk_ret_t getRouteByGUID(duk_context *ctx) {
     if (p_route->pWaypointList ){  // only attempt this if waypoint list of not empty
         wxPlugin_WaypointExV2ListNode *linknode = p_route->pWaypointList->GetFirst();
         for (duk_idx_t i = 0; linknode; linknode = linknode->GetNext(), i++){
-            p_waypoint = linknode->GetData();
+            PlugIn_Waypoint_ExV2* p_waypoint = linknode->GetData();
             ocpn_waypoint_to_js_duk(ctx, p_waypoint);   // construct this waypoint
             duk_put_prop_index(ctx, arr_idx, i);
             }
@@ -1279,8 +1274,6 @@ static duk_ret_t getTrackGUIDs(duk_context *ctx){ // get tracks GUID array
 static duk_ret_t getTrackByGUID(duk_context *ctx) {
     wxString GUID;
     std::unique_ptr<PlugIn_Track> p_track;
-    PlugIn_Waypoint *p_waypoint = new PlugIn_Waypoint();
-
     GUID = duk_get_string(ctx, 0);
     duk_pop(ctx);
      //No harness equivalent of this, so omit for now
@@ -1302,7 +1295,7 @@ static duk_ret_t getTrackByGUID(duk_context *ctx) {
     if (p_track->pWaypointList ){  // only attempt this if waypoint list is not empty
         wxPlugin_WaypointListNode *linknode = p_track->pWaypointList ->GetFirst();
         for (duk_idx_t i = 0; linknode; linknode = linknode->GetNext(), i++){
-            p_waypoint = linknode->GetData();
+            PlugIn_Waypoint* p_waypoint = linknode->GetData();
             ocpn_trackpoint_to_js_duk(ctx, p_waypoint);   // construct this waypoint
             duk_put_prop_index(ctx, arr_idx, i);
             }
@@ -1354,12 +1347,12 @@ static duk_ret_t OCPNcentreCanvas(duk_context *ctx) { // jump to position
     duk_double_t lat, lon, ppm;
     duk_idx_t nargs = duk_get_top(ctx);  // number of args in call
     if ((nargs < 1) || (nargs > 2)) throwErrorByCtx(ctx, "OCPNcentreCanvas called with wrong number of arguments");
-    bool latOK = duk_get_prop_literal(ctx, 0, "latitude");
+    bool latOK = duk_get_prop_literal(ctx, 0, "latitude") && duk_is_number(ctx, -1);
     lat = duk_get_number(ctx, -1);
-    bool lonOK = duk_get_prop_literal(ctx, 0, "longitude");
+    bool lonOK = duk_get_prop_literal(ctx, 0, "longitude") && duk_is_number(ctx, -1);
     lon = duk_get_number(ctx, -1);
     duk_pop_2(ctx);	// pop lat and lon
-    if (!latOK || !lonOK) throwErrorByCtx(ctx, "OCPNcentreCanvas called without position as first arg");
+    if (!latOK || !lonOK) throwErrorByCtx(ctx, "OCPNcentreCanvas called without valid numeric coordinates");
     if ((abs(lat)> 90) || (abs(lon) > 180)) throwErrorByCtx(ctx, "OCPNcentreCanvas called with invalid lat or lon");
     
     if (nargs == 2){	// ppm supplied
@@ -1716,19 +1709,18 @@ duk_ret_t getNotifications(duk_context* ctx){
 	duk_idx_t arr_idx = duk_push_array(ctx);
 	unsigned int index = 0;
 	for (const auto& notificationPtr : notifications) {
-		if (notificationPtr) {
-			duk_push_object(ctx);
-			duk_push_string(ctx, wxString(notificationPtr->guid));
-			duk_put_prop_literal(ctx, -2, "GUID");
-			duk_push_int(ctx, (int)notificationPtr->severity);
-			duk_put_prop_literal(ctx, -2, "severity");
-			duk_push_string(ctx, wxString(notificationPtr->message));
-			duk_put_prop_literal(ctx, -2, "message");
-			duk_push_int(ctx,(int)notificationPtr->auto_timeout_start);
-			duk_put_prop_literal(ctx, -2, "timeStart");
-			duk_push_int(ctx,(int)notificationPtr->auto_timeout_left);
-			duk_put_prop_literal(ctx, -2, "timeRemaining");
-			}
+		if (!notificationPtr) continue;
+		duk_push_object(ctx);
+		duk_push_string(ctx, wxString(notificationPtr->guid));
+		duk_put_prop_literal(ctx, -2, "GUID");
+		duk_push_int(ctx, (int)notificationPtr->severity);
+		duk_put_prop_literal(ctx, -2, "severity");
+		duk_push_string(ctx, wxString(notificationPtr->message));
+		duk_put_prop_literal(ctx, -2, "message");
+		duk_push_int(ctx,(int)notificationPtr->auto_timeout_start);
+		duk_put_prop_literal(ctx, -2, "timeStart");
+		duk_push_int(ctx,(int)notificationPtr->auto_timeout_left);
+		duk_put_prop_literal(ctx, -2, "timeRemaining");
 		duk_put_prop_index(ctx, arr_idx, index++);
 		}
 	return 1;

@@ -59,8 +59,8 @@
 			duk_put_prop_string(ctx, -2, "label");
 			wxTextCtrl* textCtrl = wxDynamicCast(window->FindWindow(element.itemID), wxTextCtrl);
 			if (textCtrl == nullptr){
-				pConsole->message(STYLE_RED, "Plugin logic error: textCtrl is nullptr\n");
-				return;
+				pConsole->prep_for_throw(ctx, "onDialog logic error - no field found");
+				duk_throw(ctx);
 				}
 			wxString textValue = textCtrl->GetValue();
 			TRACE(1011,  wxString::Format("textValue: %s", textValue));

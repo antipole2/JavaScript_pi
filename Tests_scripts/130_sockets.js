@@ -26,5 +26,5 @@ function report2(error, data){
 		}
 	}
 
-onSeconds(function(){throw("Soockest test timed out");},1);
+onSeconds(function(){throw("Socket test timed out");},1);
 socketSend(id2, sentence1, port1);

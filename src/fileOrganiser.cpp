@@ -44,7 +44,7 @@ wxSize getButtonSize(Console* pConsole) { // determine a size for the fileString
     fileButton->Fit();
     buttonSize = fileButton->GetSize();
     delete fileButton;
-    TRACE(5,  wxString::Format("Longest text is %s\nand text length is %d and button width is %d", longestString, maxLength, buttonSize.GetWidth()));
+    TRACE(5,  wxString::Format("Longest text is %s\nand text length is %zu and button width is %d", longestString, maxLength, buttonSize.GetWidth()));
     return buttonSize;
     }
 
@@ -177,6 +177,7 @@ bool organiseFavourites(Console* pConsole){ // returns true while more to organi
     pdialog->Bind(wxEVT_BUTTON, &onOrganiserButton, wxID_ANY);
     pdialog->Fit();
     int index = pdialog->ShowModal();
+    pdialog->Destroy();
     if (index == -2){
         pConsole->message(STYLE_RED, wxString("Failed to find fileString - logic error in organiseFavourites"));
         return false;
@@ -240,6 +241,7 @@ wxString chooseFileString(Console* pConsole){
     pdialog->Fit();
     TRACE(5, "About to display chooseFileString dialog");
     int index = pdialog->ShowModal();
+    pdialog->Destroy();
     TRACE(6, wxString::Format("back from chooseFileString with index %d", index));
     if (index == -1){   // to load Other
         fileString = chooseLoadFile(pConsole);

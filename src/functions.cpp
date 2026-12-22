@@ -50,13 +50,15 @@ void cancelCallbackPerCtx(duk_context *ctx, Console* pConsole, CallbackType type
 	// handle cancelling of callback via API
 	// user's request on stack or if no argument cancel all of type
 	// returns
-	// true if entry found and cancelled or ll entries cancelled by type
+	// true if entry found and cancelled or all entries cancelled by type
 	// false if entry could not be found
 	// array of ids if that was requested
+	TRACE(987, wxString::Format("CancelCallbackPerCtx entered with type %d", type));
 	void throwErrorByCtx(duk_context *ctx, wxString message);	
 	duk_idx_t nargs = duk_get_top(ctx);   // number of arguments in call
 	bool success = false;
-	if ((nargs == 1) && (wxString(duk_get_string(ctx, 0)).IsSameAs("?"))){ // return all ids as an array
+	if ((nargs == 1) && duk_is_string(ctx, 0) &&
+			(wxString(duk_get_string(ctx, 0)).IsSameAs("?"))){ // return all ids as an array
 		duk_pop(ctx);
 		duk_idx_t arr_idx = duk_push_array(ctx);
 		duk_idx_t i = 0;
@@ -71,17 +73,14 @@ void cancelCallbackPerCtx(duk_context *ctx, Console* pConsole, CallbackType type
 	else if (
 		((nargs == 0) || ((nargs == 1) && duk_is_boolean(ctx, 0) && !duk_get_boolean(ctx, 0)))){ // cancel all of this type
 		std::shared_ptr<callbackEntry> pEntry;
-		do {
-			pEntry = pConsole->getCallbackEntryByType(type);	// force deletion
-			if (pEntry){
-				TRACE(987, wxString::Format("cancelCallbackPerCtx cancelling entry %d of type %d", pEntry->id, type));
-				success= true;
-				}
-			} while (pEntry);
-			if (!success) TRACE(987, wxString::Format("cancelCallbackPerCtx by type %s failed to match any", type));
+		while (pEntry = pConsole->getCallbackEntryByType(type)) { // force deletion	
+			TRACE(987, wxString::Format("cancelCallbackPerCtx cancelling entry %d of type %d", pEntry->id, type));
+			success= true;
+			} 
+		if (!success) TRACE(987, wxString::Format("cancelCallbackPerCtx by type %d failed to match any", type));
 		}
 	else if (nargs == 1){	// cancel this id
-		int id = duk_get_int(ctx, 0);
+		int id = duk_require_int(ctx, 0);
 		auto pEntry = pConsole->getCallbackEntry(id, true);	// force deletion
 		if (pEntry) success = true;
 		}
@@ -176,22 +175,20 @@ wxString JScleanOutput(wxString given){ // clean unacceptable characters in outp
     SUBDEGREE(given, PSEUDODEGREE, DEGREE);
      return (given);
      }
-
-wxString ptrToString(Console* address){
-    // format pointer to string
+	
+wxString pointerToString(const void* address){
+	// format pointer to string
     if (address == nullptr) return "nullptr";
-    return wxString::Format("%#012x", address);
-	}
+    return wxString::Format("%p", address);
+    }
 
 Console* pConsoleBeingTimed {nullptr};  // no other way of finding which console - only one at a time?
 
 duk_bool_t JSduk_timeout_check(void *udata) {
     (void) udata;  /* not needed */
     if (pConsoleBeingTimed == nullptr) return 0; // nothing being timed
-    
-    	TRACE(50, wxString::Format( "exec timeout check %ld: now=%lld, allocate=%ld, end=%lld, left=%lld\nstatus=%s\n",
-        (long) pConsoleBeingTimed->m_timeout_check_counter, wxGetUTCTimeMillis(), pConsoleBeingTimed->m_time_to_allocate,
-        
+    TRACE(50, wxString::Format( "exec timeout check %ld: now=%lld, allocate=%ld, end=%lld, left=%lld\nstatus=%s\n",
+        (long) pConsoleBeingTimed->m_timeout_check_counter, wxGetUTCTimeMillis(), pConsoleBeingTimed->m_time_to_allocate,       
     pConsoleBeingTimed->m_pcall_endtime, pConsoleBeingTimed->m_pcall_endtime-wxGetUTCTimeMillis(), pConsoleBeingTimed->consoleDump()));
 	if (pConsoleBeingTimed->mStatus.test(TIMEOUT)) return 1;	// already backing out    
     if (pConsoleBeingTimed->m_pcall_endtime == 0) return(0); // we are not timing at this moment
@@ -208,8 +205,8 @@ duk_bool_t JSduk_timeout_check(void *udata) {
 
 wxPoint checkPointOnScreen(wxPoint point){ // fix a point to actually be on the screen
 	// NB This works in Logical Pixels, not DIP    
-    if ((point.x < 0 || point.x > pJavaScript_pi->m_display_width)) point.x = wxDefaultPosition.x;
-    if ((point.y < 0 || point.y > pJavaScript_pi->m_display_height)) point.y = wxDefaultPosition.y;
+    if ((point.x < 0 || point.x >= pJavaScript_pi->m_display_width)) point.x = wxDefaultPosition.x;
+    if ((point.y < 0 || point.y >= pJavaScript_pi->m_display_height)) point.y = wxDefaultPosition.y;
     return point;
     }
 
@@ -298,11 +295,15 @@ wxString resolveFileName(wxString inputName, Console* pConsole, int mode){
     wxString fullPath = filePath.GetFullPath();
     TRACE(101, wxString::Format("resolveFileName fullPath:%s",fullPath));
     fileExists = filePath.FileExists();
+    if (fileExists && (mode == 4) && (toPrompt != 1)){
+        pConsole->prep_for_throw(pConsole->mpCtx, "File " + fullPath + " already exists");
+    	duk_throw(pConsole->mpCtx);
+    	}
     prompt += " ";	// this to silence compiler warning
     if (
     	(toPrompt == -1)																// always prompt
     	|| (!fileExists && (toPrompt == 1))												// Prompt if no file
-    	|| (fileExists && (toPrompt == 1) && (wxMode == wxFile::wxFile::write_excl))	// prompt if exits when it should not
+    	|| (fileExists && (toPrompt == 1) && (wxMode == wxFile::write_excl))	// prompt if exits when it should not
     	)
     	{	// need dialogue
     	TRACE(101, wxString::Format("resolveFileName prompting mode %i toPrompt %i prompt %s", mode, toPrompt, prompt));
@@ -317,10 +318,14 @@ wxString resolveFileName(wxString inputName, Console* pConsole, int mode){
     	}
     // file exists and we did not use dialogue - check access mode
     if (fileExists){
+//***
+/*
     	if (wxMode ==  wxFile::write_excl){
     		pConsole->prep_for_throw(pConsole->mpCtx, "File " + fullPath + " already exists");
     		duk_throw(pConsole->mpCtx);}
-    	if (((wxMode == wxFile::write) || (wxMode == wxFile::read_write)) && !filePath.IsFileWritable ()){
+*/
+    	if (((wxMode == wxFile::write) || (wxMode == wxFile::read_write) ||
+        		(wxMode == wxFile::write_append)) && !filePath.IsFileWritable()){
     		pConsole->prep_for_throw(pConsole->mpCtx, "File " + fullPath + " no write access");
     		duk_throw(pConsole->mpCtx);
     		}
@@ -514,7 +519,6 @@ wxString checkConsoleName(wxString newName, Console* pConsole){
     for (auto* pCon : pJavaScript_pi->m_consoles){
         if (pCon == pConsole) continue;    // don't check this console to allow repeated renaming
         if (newName.IsSameAs(pCon->mConsoleName, false))return("New console name " + newName + " already taken by another console");
-//***        if (newName == pCon->mConsoleName) return("New console name " + newName + " already taken by another console");
         }
     return(wxEmptyString);
     }

@@ -98,9 +98,7 @@ public:
 
 	void fixForScreenRes(){	// fix up sizes according to screen resolution
 		double scale = SCALE(this);
-		if (scale == 1) return;	// nothing to do
-		wxSize size;
-		
+		if (scale == 1) return;	// nothing to do		
 		m_notebook->SetSize(FromDIP(m_notebook->GetSize()));
 
 		// Consoles tab
