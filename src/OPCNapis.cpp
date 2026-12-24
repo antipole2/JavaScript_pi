@@ -353,7 +353,8 @@ void ocpn_waypoint_to_js_duk(duk_context *ctx, PlugIn_Waypoint_ExV2 *p_waypoint)
             duk_put_prop_literal(ctx, -2, "creationDateTime");
         duk_idx_t arr_idx = duk_push_array(ctx); // the hyperlinkList array
         if (p_waypoint->m_HyperlinkList ){  // only attempt this if list of not empty
-            wxPlugin_HyperlinkListNode *linknode = p_waypoint->m_HyperlinkList->GetFirst();
+          Plugin_HyperlinkList::compatibility_iterator linknode =
+              p_waypoint->m_HyperlinkList->GetFirst();
             for (duk_idx_t i = 0; linknode; linknode = linknode->GetNext(), i++){
             	Plugin_Hyperlink *p_hyperlink = linknode->GetData();
                     duk_push_object(ctx); // the link object
@@ -1034,7 +1035,8 @@ void clearWaypointsOutofRoute(PlugIn_Route_ExV2 *p_route){
 	// For each waypoint, need to clear out any hyperlink lists
 	PlugIn_Waypoint_ExV2 *p_waypoint;
 	
-	wxPlugin_WaypointExV2ListNode *linknode = p_route->pWaypointList->GetFirst();
+	Plugin_WaypointExV2List::compatibility_iterator linknode =
+            p_route->pWaypointList->GetFirst();
 	for (unsigned int i = 0; linknode; linknode = linknode->GetNext(), i++){
 		p_waypoint = linknode->GetData();
 		p_waypoint->m_HyperlinkList->DeleteContents(true);
@@ -1208,7 +1210,8 @@ static duk_ret_t getRouteByGUID(duk_context *ctx) {
 				   
     duk_idx_t arr_idx = duk_push_array(ctx); // the waypoint array
     if (p_route->pWaypointList ){  // only attempt this if waypoint list of not empty
-        wxPlugin_WaypointExV2ListNode *linknode = p_route->pWaypointList->GetFirst();
+      Plugin_WaypointExV2List::compatibility_iterator linknode =
+          p_route->pWaypointList->GetFirst();
         for (duk_idx_t i = 0; linknode; linknode = linknode->GetNext(), i++){
             PlugIn_Waypoint_ExV2* p_waypoint = linknode->GetData();
             ocpn_waypoint_to_js_duk(ctx, p_waypoint);   // construct this waypoint
@@ -1293,7 +1296,7 @@ static duk_ret_t getTrackByGUID(duk_context *ctx) {
         duk_put_prop_literal(ctx, -2, "GUID");
     duk_idx_t arr_idx = duk_push_array(ctx); // the waypoint array
     if (p_track->pWaypointList ){  // only attempt this if waypoint list is not empty
-        wxPlugin_WaypointListNode *linknode = p_track->pWaypointList ->GetFirst();
+      Plugin_WaypointList::compatibility_iterator linknode = p_track->pWaypointList->GetFirst();
         for (duk_idx_t i = 0; linknode; linknode = linknode->GetNext(), i++){
             PlugIn_Waypoint* p_waypoint = linknode->GetData();
             ocpn_trackpoint_to_js_duk(ctx, p_waypoint);   // construct this waypoint
