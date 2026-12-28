@@ -15,6 +15,7 @@ cmake_minimum_required(VERSION 3.12.0)
 include(${CMAKE_SOURCE_DIR}/cmake/CmakeSetup.cmake NO_POLICY_SCOPE)
 message(STATUS "Cmake version: ${CMAKE_VERSION}.")
 
+add_compile_definitions(wxNO_REQUIRE_LITERAL_MSGIDS)
 
 # -------- Build setup  --------
 #
