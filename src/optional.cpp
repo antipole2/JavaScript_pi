@@ -34,7 +34,7 @@ duk_ret_t console_get_details(duk_context *ctx){
 	
 	duk_idx_t nargs = duk_get_top(ctx);  // number of args in call
 	if ((nargs != 1) && (nargs != 2)) throwErrorByCtx(ctx, "consoleGetDetails number of args not 1 or 2");
-	wxString name = duk_get_string(ctx, 0);
+	wxString name = duk_require_string(ctx, 0);
 	Console* pConsole = findConsoleByName(name);
 	if (!pConsole) throwErrorByCtx(ctx, "consoleDetails console " + name + " does not exist");
 	pos = pConsole->GetPosition();
@@ -88,7 +88,7 @@ duk_ret_t console_exists(duk_context *ctx){
     //test if console exists
     duk_require_string(ctx, 0);
     Console* pConsole;
-    wxString name = duk_get_string(ctx, 0);
+    wxString name = duk_require_string(ctx, 0);
     duk_pop(ctx);
     pConsole = findConsoleByName(name);
     duk_push_boolean(ctx, (pConsole != nullptr)?true:false);
@@ -99,7 +99,7 @@ duk_ret_t console_busy(duk_context *ctx){
     //test if console busy
     duk_require_string(ctx, 0);
     Console* pConsole;
-    wxString name = duk_get_string(ctx, 0);
+    wxString name = duk_require_string(ctx, 0);
     duk_pop(ctx);
     pConsole = findConsoleByName(name);
     if (!pConsole) throwErrorByCtx(ctx, "Console " + name + " does not exist");
@@ -117,7 +117,7 @@ duk_ret_t console_clearOutput(duk_context *ctx){
         }
     else {
         duk_require_string(ctx, 0);
-        wxString name = duk_get_string(ctx, 0);
+        wxString name = duk_require_string(ctx, 0);
         duk_pop(ctx);
         pConsole = findConsoleByName(name);
         if (!pConsole) throwErrorByCtx(ctx, "Console " + name + " does not exist");
@@ -136,7 +136,7 @@ duk_ret_t console_getOutput(duk_context *ctx){
         }
     else {
         duk_require_string(ctx, 0);
-        wxString name = duk_get_string(ctx, 0);
+        wxString name = duk_require_string(ctx, 0);
         duk_pop(ctx);
         pConsole = findConsoleByName(name);
         if (!pConsole) throwErrorByCtx(ctx, "Console " + name + " does not exist");
@@ -153,7 +153,7 @@ duk_ret_t console_add(duk_context *ctx){
     wxString outcome;
     
     duk_require_string(ctx, 0);
-    wxString name = duk_get_string(ctx, 0);
+    wxString name = duk_require_string(ctx, 0);
     duk_pop(ctx);
     outcome = checkConsoleName(name, nullptr);
     if (outcome !="") throwErrorByCtx(ctx, outcome);
@@ -173,7 +173,7 @@ duk_ret_t console_add(duk_context *ctx){
 
 duk_ret_t console_close(duk_context* ctx){
     duk_require_string(ctx, 0);
-    wxString name = duk_get_string(ctx, 0);
+    wxString name = duk_require_string(ctx, 0);
     duk_pop(ctx);
     Console* pConsoleToClose = findConsoleByName(name);
    wxString pointerToString(const void* address);
@@ -211,8 +211,8 @@ duk_ret_t console_load(duk_context* ctx){
     
     duk_require_string(ctx, 0);
     duk_require_string(ctx, 1);
-    consoleName = wxString(duk_get_string(ctx, 0));
-    fileString = wxString(duk_get_string(ctx, 1));
+    consoleName = wxString(duk_require_string(ctx, 0));
+    fileString = wxString(duk_require_string(ctx, 1));
     duk_pop_2(ctx);
     pConsole = findConsoleByName(consoleName);
     if (!pConsole) throwErrorByCtx(ctx, "Console " + consoleName + " does not exist");
@@ -253,10 +253,10 @@ duk_ret_t console_run(duk_context* ctx){
     duk_idx_t nargs = duk_get_top(ctx);  // number of args in call
     
     duk_require_string(ctx, 0);
-    consoleName = wxString(duk_get_string(ctx, 0));
+    consoleName = wxString(duk_require_string(ctx, 0));
     if (nargs>1){
         duk_require_string(ctx, 1);
-        brief = wxString(duk_get_string(ctx, 1));
+        brief = wxString(duk_require_string(ctx, 1));
         haveBrief = true;
         duk_pop(ctx);
         }
@@ -304,7 +304,7 @@ duk_ret_t console_run(duk_context* ctx){
     		duk_swap(ctx, 0, 1);	// amend to present order
     		}
    		pEntry->func_heapptr = duk_get_heapptr(ctx, 0);
-    	otherConsoleName = duk_get_string(ctx, 1);    	
+    	otherConsoleName = duk_require_string(ctx, 1);    	
         otherConsole = findConsoleByName(otherConsoleName);
         if (otherConsole == nullptr){
         	pConsole->prep_for_throw(ctx, "onConsoleResult target console not found");
@@ -315,7 +315,7 @@ duk_ret_t console_run(duk_context* ctx){
 			duk_throw(ctx);
 			}        
     	if (nargs == 3){
-    		brief.theBrief = duk_get_string(ctx, 2);
+    		brief.theBrief = duk_require_string(ctx, 2);
     		brief.hasBrief = true;
     		}
     	else brief.hasBrief = false;

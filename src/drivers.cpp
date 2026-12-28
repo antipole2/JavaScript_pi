@@ -39,7 +39,7 @@ duk_ret_t writeDriver(duk_context* ctx){
 	DriverHandle handle;
 	wxString sentence;
 	
-	handle = (DriverHandle) duk_get_string(ctx, 0);
+	handle = (DriverHandle) duk_require_string(ctx, 0);
 	sentence = wxString(duk_to_string(ctx,1));
 	duk_pop_2(ctx);
 	

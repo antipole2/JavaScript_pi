@@ -242,7 +242,7 @@ void createDialogue(duk_context *ctx, int type){
             pConsole->prep_for_throw(ctx, wxString::Format("onDialog error: array index %i does not have type property", i));
             duk_throw(ctx);
             }
-        elementType = duk_get_string(ctx, -1);
+        elementType = duk_require_string(ctx, -1);
         anElement.type = elementType;
         duk_pop(ctx);
         // look for styling
@@ -254,7 +254,7 @@ void createDialogue(duk_context *ctx, int type){
                 } duk_pop(ctx);
             if (duk_get_prop_literal(ctx, -1, "font")) {
             	wxString fontName;
-            	fontName = duk_get_string(ctx, -1);
+            	fontName = duk_require_string(ctx, -1);
             	if (fontName == "monospace") font.SetFamily(wxFONTFAMILY_TELETYPE);
             	else font.SetFaceName(fontName);
             	}
@@ -691,7 +691,7 @@ void createDialogue(duk_context *ctx, int type){
         	wxColour colour;
             wxColourDatabase cdb;
         	duk_get_prop_literal(ctx, -1, "text");
-        	colourName = duk_get_string(ctx, -1);
+        	colourName = duk_require_string(ctx, -1);
         	duk_pop(ctx);       	
 			colour = cdb.Find(colourName);
 			// NB Because prep_for_throw unwinds the call stack, the error message using wxString::Format has to be prepared before the call 
@@ -702,7 +702,7 @@ void createDialogue(duk_context *ctx, int type){
 				}
 			dialog->SetForegroundColour(colour);
 			duk_get_prop_literal(ctx, -1, "background");
-        	colourName = duk_get_string(ctx, -1);
+        	colourName = duk_require_string(ctx, -1);
         	duk_pop(ctx);       	
 			colour = cdb.Find(colourName);
 			if (!colour.IsOk()){

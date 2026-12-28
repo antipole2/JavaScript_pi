@@ -35,46 +35,7 @@ function doubleCompare(name1, object1, name2, object2){
 function copyObject(what){
 	return (JSON.parse(JSON.stringify(what)));
 	}
-
-/*
-function compareWaypoints(waypoint1, waypoint2){
-// compares two waypoints and displays any mismatches.
-// returns true if error else false if OK
-function display(attribute){
-if (!displaying) printOrange("The following attributes of waypoints do not match:\n");
-displaying = true;
-printOrange(attribute, "\n");
-}
-if (log){
-print(waypoint1, "\n");
-print(waypoint2, "\n");
-}
-displaying = false;
-if (waypoint1.position.latitude != waypoint2.position.latitude) display ("latitude");
-if (waypoint1.position.longitude != waypoint2.position.longitude) display ("longitude");
-if (waypoint1.markName != waypoint2.markName) display ("markName");
-if (waypoint1.description != waypoint2.description) display ("description");
-if (waypoint1.iconName != waypoint2.iconName) display ("iconName");
-if (waypoint1.isVisible != waypoint2.isVisible) display ("isVisible");
-if (waypoint1.creationDateTime != waypoint2.creationDateTime) display ("creationDateTime");
-if (waypoint1.GUID != waypoint1.GUID) return ("GUID");  // omit this - too many issues with routes
-if (waypoint1.nRanges != waypoint2.nRanges) display ("nRanges");
-if (waypoint1.RangeRingSpace != waypoint2.RangeRingSpace) display ("RangeRingSpace");
-if (waypoint1.RangeRingColour != waypoint2.RangeRingColour) display ("RangeRingColour");
-if (waypoint1.isFreeStanding != waypoint2.isFreeStanding) display ("nRanges");
-if (waypoint1.routeMembershipCount != waypoint2.routeMembershipCount) display ("routeMembershipCount");
-if (waypoint1.hyperlinkList.length != waypoint2.hyperlinkList.length) return ("number of hyperlinks differs");
-numberOfLinks = waypoint1.hyperlinkList.length;
-if (numberOfLinks > 0){  // following loop hangs if no links (why?) so avoid
-for (i = 0; i < numberOfLinks; i++){
-if (waypoint1.hyperlinkList[i].description != waypoint2.hyperlinkList[i].description) display ("hyperlink[" + i + "].description differs");
-if (waypoint1.hyperlinkList[i].link != waypoint2.hyperlinkList[i].link) display ("hyperlink[" + i + "].link differs");
-}
-}
-if (displaying) print(waypoint1, "\n", waypoint2, "\n");
-return displaying;
-}
-*/	
+	
 function compareRoutes(route1, route2){
 	// compares two routes including their waypoints and displays any mismatches.
 	// returns true if error else false if OK
@@ -499,6 +460,7 @@ else {
 	}
 
 scriptResult(hadErrors ? "Had errors":"Tests ran to completion");
+
 
 
 

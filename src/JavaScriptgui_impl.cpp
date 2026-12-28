@@ -172,15 +172,7 @@ void Console::OnCopyAll(wxCommandEvent& event){	// this version ensures compatib
     	}
     m_Script->GotoPos(currentPosition);
 	}
-/*
-void Console::OnCopyAll(wxCommandEvent& event) {
-	TRACE(4, "OnCopyAll");
-    int currentPosition = m_Script->GetCurrentPos();
-    m_Script->SelectAll();
-    m_Script->Copy();
-    m_Script->GotoPos(currentPosition);
-    }
-*/
+
 void Console::OnClearScript( wxCommandEvent& event ){
     if (m_Script->IsModified() && !wxGetKeyState(WXK_SHIFT)){
     	wxMessageDialog dialog(this, "(Shift key down supresses this check)\n\nScript pane has unsaved script - overwrite?", "Clear script",wxYES_NO | wxICON_QUESTION); 

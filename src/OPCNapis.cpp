@@ -154,10 +154,10 @@ PlugIn_Waypoint_ExV2 * js_duk_to_opcn_waypoint(duk_context *ctx){
                     Plugin_Hyperlink *p_hyperlink{new Plugin_Hyperlink};
                     duk_get_prop_index(ctx, -1, (unsigned int) i);
                         duk_get_prop_string(ctx, -1, "description");
-                        p_hyperlink->DescrText = duk_get_string(ctx, -1);
+                        p_hyperlink->DescrText = duk_require_string(ctx, -1);
                         duk_pop(ctx);
                     duk_get_prop_string(ctx, -1, "link");
-                        p_hyperlink->Link = duk_get_string(ctx, -1);
+                        p_hyperlink->Link = duk_require_string(ctx, -1);
                         duk_pop(ctx);
                     duk_get_prop_string(ctx, -1, "type");
                         duk_pop(ctx);
@@ -353,7 +353,7 @@ void ocpn_waypoint_to_js_duk(duk_context *ctx, PlugIn_Waypoint_ExV2 *p_waypoint)
             duk_put_prop_literal(ctx, -2, "creationDateTime");
         duk_idx_t arr_idx = duk_push_array(ctx); // the hyperlinkList array
         if (p_waypoint->m_HyperlinkList ){  // only attempt this if list of not empty
-            wxPlugin_HyperlinkListNode *linknode = p_waypoint->m_HyperlinkList->GetFirst();
+            Plugin_HyperlinkList::compatibility_iterator linknode = p_waypoint->m_HyperlinkList->GetFirst(); //*** wxPlugin_HyperlinkListNode *linknode = p_waypoint->m_HyperlinkList->GetFirst();
             for (duk_idx_t i = 0; linknode; linknode = linknode->GetNext(), i++){
             	Plugin_Hyperlink *p_hyperlink = linknode->GetData();
                     duk_push_object(ctx); // the link object
@@ -402,7 +402,7 @@ static void onN0183Guts(duk_context *ctx, bool persistance) {  // to wait for N0
 		if (pConsole->mStatus.test(INEXIT)){
         	throwErrorByCtx(ctx, "OCPNonNMEA0183 within onExit");
         	}
-        wxString header = duk_get_string(ctx, 1);	//the NMEA0183 identifier
+        wxString header = duk_require_string(ctx, 1);	//the NMEA0183 identifier
         if ((header.length() != 3) && (header.length() != 5)){	
 			throwErrorByCtx(ctx, wxString::Format("OCPNonNMEA0183 called with identifier %s not 3 or 5 characters", header));
 			}
@@ -594,7 +594,7 @@ static void onContextMenuGuts(duk_context *ctx, wxString menuType, bool persista
 		duk_throw(ctx);
 		}	
     if ((duk_is_callable(ctx, 0)) && ((nargs == 2) || (nargs == 3))){  //single menu
-		wxString menuName = duk_get_string(ctx, 1);
+		wxString menuName = duk_require_string(ctx, 1);
 		// checkmenu name not already in use
 		TRACE(987, "About to check for existing menuname");
 		if (pConsole->checkCallbackEntryMenuName(menuType, menuName)){
@@ -605,7 +605,7 @@ static void onContextMenuGuts(duk_context *ctx, wxString menuType, bool persista
 		pEntry->persistant = persistance;
 		pEntry->_MENU_TYPE = menuType;
 		pEntry->func_heapptr = duk_get_heapptr(ctx, 0);
-		if (nargs == 3) pEntry->parameter = duk_get_string(ctx, 2);
+		if (nargs == 3) pEntry->parameter = duk_require_string(ctx, 2);
 		pEntry->_MENU_NAME = menuName;
 		wxMenu dummy_menu;
 		pEntry->pmenuItem = new wxMenuItem(&dummy_menu, -1, menuName);
@@ -618,9 +618,9 @@ static void onContextMenuGuts(duk_context *ctx, wxString menuType, bool persista
 		TRACE(987, "Stack on return is: " + pConsole->dukDump( ));
     	}
     else if ((duk_is_object(ctx, 0)) && ((nargs == 2) || (nargs == 3))){  //sub menu?
-    	wxString mainName = duk_get_string(ctx, 1);	// main menu name
+    	wxString mainName = duk_require_string(ctx, 1);	// main menu name
     	wxString argument = wxEmptyString;	
-    	if (nargs == 3) argument = duk_get_string(ctx, 2);	// argument, if any
+    	if (nargs == 3) argument = duk_require_string(ctx, 2);	// argument, if any
 //    	TRACE(987, wxString::Format("Point 0: %s", dukdump_to_string(ctx)));
     	if (!duk_get_prop_literal(ctx, 0, "subMenu")){
     		pConsole->prep_for_throw(ctx, "OCPNonContextMenu first argument not subMenu");
@@ -654,7 +654,7 @@ static void onContextMenuGuts(duk_context *ctx, wxString menuType, bool persista
 //				TRACE(987, wxString::Format("Point 5: %s", dukdump_to_string(ctx)));
 				duk_get_prop_literal(ctx, -1, "menuName");
 					TRACE(654, wxString::Format("Point 6: %s", dukdump_to_string(ctx)));
-					menuName = duk_get_string(ctx, -1);
+					menuName = duk_require_string(ctx, -1);
 					wxMenuItem* item = new wxMenuItem(subMenu,pSubEntry->id, menuName);
 					duk_pop(ctx);
 				subMenu->Append(item);
@@ -899,7 +899,7 @@ static duk_ret_t NMEA2kPush(duk_context *ctx) {  // pushes NMEA2k sentence on st
 	duk_require_int(ctx, 3);		// priority
 	duk_require_object(ctx, 4);		// payload array
     duk_idx_t nargs = duk_get_top(ctx);	// number of arguments
-	DriverHandle handle = duk_get_string(ctx, 0);
+	DriverHandle handle = duk_require_string(ctx, 0);
 	pgn_t pgn = duk_get_int(ctx, 1);
 	int destinationCANAddress = duk_get_int(ctx, 2);
 	int priority = duk_get_int(ctx, 3);
@@ -1034,7 +1034,7 @@ void clearWaypointsOutofRoute(PlugIn_Route_ExV2 *p_route){
 	// For each waypoint, need to clear out any hyperlink lists
 	PlugIn_Waypoint_ExV2 *p_waypoint;
 	
-	wxPlugin_WaypointExV2ListNode *linknode = p_route->pWaypointList->GetFirst();
+	Plugin_WaypointExV2List::compatibility_iterator linknode = p_route->pWaypointList->GetFirst(); //*** wxPlugin_WaypointExV2ListNode *linknode = p_route->pWaypointList->GetFirst();
 	for (unsigned int i = 0; linknode; linknode = linknode->GetNext(), i++){
 		p_waypoint = linknode->GetData();
 		p_waypoint->m_HyperlinkList->DeleteContents(true);
@@ -1085,7 +1085,7 @@ static duk_ret_t getSingleWaypoint(duk_context *ctx) {
     bool result;
     wxString GUID;
     duk_require_string(ctx, 0);
-    GUID = duk_get_string(ctx, 0);
+    GUID = duk_require_string(ctx, 0);
     duk_pop(ctx);
     result = GetSingleWaypointExV2(GUID, p_waypoint);
     if (!result){  // waypoint does not exist
@@ -1170,7 +1170,7 @@ static duk_ret_t getActiveRouteGUID(duk_context *ctx){ // get GUID of active rou
 static duk_ret_t getRouteByGUID(duk_context *ctx) {
     wxString GUID;
     duk_require_string(ctx,0);
-    GUID = duk_get_string(ctx, 0);
+    GUID = duk_require_string(ctx, 0);
     duk_pop(ctx);
 
  	auto p_route = pJavaScript_pi->m_api_121->GetRoute(GUID);
@@ -1208,7 +1208,7 @@ static duk_ret_t getRouteByGUID(duk_context *ctx) {
 				   
     duk_idx_t arr_idx = duk_push_array(ctx); // the waypoint array
     if (p_route->pWaypointList ){  // only attempt this if waypoint list of not empty
-        wxPlugin_WaypointExV2ListNode *linknode = p_route->pWaypointList->GetFirst();
+        Plugin_WaypointExV2List::compatibility_iterator linknode = p_route->pWaypointList->GetFirst(); //*** wxPlugin_WaypointExV2ListNode *linknode = p_route->pWaypointList->GetFirst();
         for (duk_idx_t i = 0; linknode; linknode = linknode->GetNext(), i++){
             PlugIn_Waypoint_ExV2* p_waypoint = linknode->GetData();
             ocpn_waypoint_to_js_duk(ctx, p_waypoint);   // construct this waypoint
@@ -1274,7 +1274,7 @@ static duk_ret_t getTrackGUIDs(duk_context *ctx){ // get tracks GUID array
 static duk_ret_t getTrackByGUID(duk_context *ctx) {
     wxString GUID;
     std::unique_ptr<PlugIn_Track> p_track;
-    GUID = duk_get_string(ctx, 0);
+    GUID = duk_require_string(ctx, 0);
     duk_pop(ctx);
      //No harness equivalent of this, so omit for now
     p_track = GetTrack_Plugin(GUID);
@@ -1293,7 +1293,7 @@ static duk_ret_t getTrackByGUID(duk_context *ctx) {
         duk_put_prop_literal(ctx, -2, "GUID");
     duk_idx_t arr_idx = duk_push_array(ctx); // the waypoint array
     if (p_track->pWaypointList ){  // only attempt this if waypoint list is not empty
-        wxPlugin_WaypointListNode *linknode = p_track->pWaypointList ->GetFirst();
+       Plugin_WaypointList::compatibility_iterator linknode = p_track->pWaypointList->GetFirst(); //*** wxPlugin_WaypointListNode *linknode = p_track->pWaypointList ->GetFirst();
         for (duk_idx_t i = 0; linknode; linknode = linknode->GetNext(), i++){
             PlugIn_Waypoint* p_waypoint = linknode->GetData();
             ocpn_trackpoint_to_js_duk(ctx, p_waypoint);   // construct this waypoint
@@ -1585,7 +1585,7 @@ static duk_ret_t playSound(duk_context *ctx) {   // play alarm sound
  	wxString soundFile;
 	duk_idx_t nargs = duk_get_top(ctx);  // number of args in call
 	Console *pConsole = findConsoleByCtx(ctx);
-	if (nargs > 0) soundFile = resolveFileName(duk_get_string(ctx, 0), pConsole, 0);
+	if (nargs > 0) soundFile = resolveFileName(duk_require_string(ctx, 0), pConsole, 0);
 	else {
 	    wxString* directory = GetpSharedDataLocation();
 TRACE(999, *directory);
@@ -1697,7 +1697,7 @@ duk_ret_t raiseNotification(duk_context* ctx){
 	if (nargs > 2){
 		timeout = duk_get_int(ctx, 2);
 		}
-	wxString guid = RaiseNotification(severity, duk_get_string(ctx, 1), timeout);
+	wxString guid = RaiseNotification(severity, duk_require_string(ctx, 1), timeout);
 	duk_pop_n(ctx, nargs);
 	duk_push_string(ctx, guid);
 	return 1;
@@ -1729,7 +1729,7 @@ duk_ret_t getNotifications(duk_context* ctx){
 duk_ret_t ackNotification(duk_context* ctx){
 	// ok = OCPNackNotifications(guid)
 	duk_require_string(ctx, 0);
-	bool ok = AcknowledgeNotification(duk_get_string(ctx, 0));
+	bool ok = AcknowledgeNotification(duk_require_string(ctx, 0));
 	duk_pop(ctx);
 	duk_push_boolean(ctx, ok);
 	return 1;
@@ -1781,7 +1781,7 @@ static duk_ret_t onMessageNameGuts(duk_context *ctx, bool persist) {  // to wait
 		std::shared_ptr<callbackEntry> pEntry = pConsole->newCallbackEntry(CB_MESSAGE);
 		pEntry->func_heapptr = duk_get_heapptr(ctx, 0);
 		pEntry->persistant = persist;
-		pEntry->parameter = duk_get_string(ctx, 1);
+		pEntry->parameter = duk_require_string(ctx, 1);
 		PluginMsgId id(pEntry->parameter.ToStdString());
 		wxDEFINE_EVENT(EVT_JAVASCRIPT, ObservedEvt);
 		pEntry->listener = GetListener( id, EVT_JAVASCRIPT, pConsole);
@@ -1892,7 +1892,7 @@ duk_ret_t parseSDMM(duk_context* ctx){
 	 *
 	 JS call  latLong = OCPNparseDMS(string);
 	 */
-	 wxString string = duk_get_string(ctx, 0);
+	 wxString string = duk_require_string(ctx, 0);
 	 SUBDEGREE(string, PSEUDODEGREE, DEGREE);	// for Windows
 	 duk_pop(ctx);
 	 double latLon = fromDMM_PlugIn(string);

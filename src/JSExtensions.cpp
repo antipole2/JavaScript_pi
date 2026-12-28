@@ -110,7 +110,7 @@ wxString js_formOutput(duk_context *ctx){
             	if (duk_is_ecmascript_function(ctx, i)){
             		output += "<func>";
             		duk_get_prop_string(ctx, i, "name");
-            		const char* name = duk_get_string(ctx, -1);
+            		const char* name = duk_require_string(ctx, -1);
 					if (name) output += name;
             		duk_pop(ctx);
             		}
@@ -320,7 +320,7 @@ static duk_ret_t duk_message(duk_context *ctx) {   // show modal dialogue
     wxString ok = "OK";
     wxString yesNo = "YesNo";
     wxString caption = "JavaScript " + pConsole->mConsoleName;
-    wxString message = duk_get_string(ctx, 0);
+    wxString message = duk_require_string(ctx, 0);
     message = JScleanOutput(message);	// internally, we are using PSEUDODEGREE to represent degree - convert any back
     if (nargs > 1){
         wxString arg2 = duk_require_string(ctx,1);
@@ -332,7 +332,7 @@ static duk_ret_t duk_message(duk_context *ctx) {   // show modal dialogue
         	}
         }
     else buttonType = ok;
-    if (nargs == 3) caption = duk_get_string(ctx, 2);
+    if (nargs == 3) caption = duk_require_string(ctx, 2);
     duk_pop_n(ctx, nargs);
     // we attach this dialogue to the canvas window so console not forced to front on dismiss
 	wxDialog *dialog = new wxDialog(pJavaScript_pi->m_parent_window, wxID_ANY, caption, wxDefaultPosition, wxDefaultSize,   wxRESIZE_BORDER | wxCAPTION | wxSTAY_ON_TOP);
@@ -416,9 +416,9 @@ static duk_ret_t duk_format(duk_context *ctx) {   // format text
     if (argCount > 1){
         
     }
-    fmt = duk_get_string(ctx, -3);
-    arg1 = duk_get_string(ctx, -2);
-    arg2 = duk_get_string(ctx, -1);
+    fmt = duk_require_string(ctx, -3);
+    arg1 = duk_require_string(ctx, -2);
+    arg2 = duk_require_string(ctx, -1);
     duk_pop_3(ctx);
     MAYBE_DUK_DUMP
     duk_push_sprintf(ctx, fmt, arg1);
@@ -769,13 +769,12 @@ duk_ret_t chain_script(duk_context* ctx){
     Console* pConsole = findConsoleByCtx(ctx);
     duk_idx_t nargs = duk_get_top(ctx);  // number of args in call
     
-    duk_require_string(ctx, 0);
-    fileString = wxString(duk_get_string(ctx, 0));
+    fileString = wxString(duk_require_string(ctx, 0));
     // the file string is relative - maybe. Ensure is absolute for record
     fileString = resolveFileName(fileString, pConsole, 0);
     if (nargs>1){
         duk_require_string(ctx, 1);
-        brief = wxString(duk_get_string(ctx, 1));
+        brief = wxString(duk_require_string(ctx, 1));
         haveBrief = true;
         duk_pop(ctx);
         }
@@ -846,7 +845,7 @@ static duk_ret_t duk_copy(duk_context *ctx){
 		pConsole->prep_for_throw(ctx, "copyToClip clipboard is busy");
 		duk_throw(ctx);
 		}
-	wxString data = duk_get_string(ctx, 0);
+	wxString data = duk_require_string(ctx, 0);
 	data = JScleanOutput(data);
 	SUBDEGREE(data, PSEUDODEGREE, DEGREE);
 //	data.Replace(PSEUDODEGREE, DEGREE, true);	// internally, we are using DEGREE to represent degree - convert any back
@@ -1142,7 +1141,7 @@ We achieve this by setting up a finaliser 'clearFileEntry' for the JavaScript Fi
 			if (got < count) duk_resize_buffer(ctx,-1, got);
 			if (action == 5){
 				duk_buffer_to_string(ctx, -1);
-				wxString data = duk_get_string(ctx, -1);
+				wxString data = duk_require_string(ctx, -1);
 				duk_pop(ctx);
 				data = JScleanString(data);
 				duk_push_string(ctx, data);
@@ -1400,7 +1399,7 @@ static duk_ret_t socketSend(duk_context *ctx){
 	if (!duk_is_string(ctx, 1) && !duk_is_buffer_data(ctx, 1))
 		duk_error(ctx, DUK_ERR_TYPE_ERROR, "socketSend: payload must be a string or buffer");
 	if (duk_is_string(ctx, 1)){
-		wxString text = duk_get_string(ctx, 1);
+		wxString text = duk_require_string(ctx, 1);
 		wxCharBuffer buf = text.ToUTF8();
 		size_t length = buf.length();
 		if (length > 512) THROWCONSOLE(wxString::Format("socketSend - UTF8 message length %zu exceeds maximum 512", length));	

@@ -250,7 +250,7 @@ duk_ret_t JSsocketStatus(duk_context *ctx){	// JSsocketsStatus(socketID)
 			if (nargs != 3) pConsole->throw_error(ctx, wxString::Format("JSsocket call with op %i but %i args", op, nargs));
 			wxIPV4address address;
 			address.AnyAddress();
-			address.Service(duk_get_string(ctx, 2));
+			address.Service(duk_require_string(ctx, 2));
 			wxMessageBox("Got op 1 with address " + address.IPAddress());
 			pServer = new wxSocketServer(address);
 			pServer->Accept(false /* no wait */);

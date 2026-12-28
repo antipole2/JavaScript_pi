@@ -19,7 +19,7 @@
 #define     PLUGIN_VERSION_DATE __DATE__
 //#define		PLUGIN_VERSION_PATCH 0 
 
-#define     PLUGIN_VERSION_COMMENT "build g"
+#define     PLUGIN_VERSION_COMMENT "build h"
 
 #define		BRANCH	"v4.1"	// The branch name to use for documentation links from Tools Help
 

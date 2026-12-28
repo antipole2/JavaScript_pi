@@ -13,7 +13,7 @@ while (!fcb.eof()){
 	}
 consoleLoad(name, script);
 
-message = "Make sure the focus is on console " + name + " and observe that the script is not indented.\nNow type ⌘+F (Apple) or Ctrl+F (Windows/Linux) and confirmthhathe script for loop is indented appropriately";
+message = "Make sure the focus is on console " + name + " and observe that the script is not indented.\nNow type Cmd+F (Apple) or Ctrl+F (Windows/Linux) and confirmthhathe script for loop is indented appropriately";
 dialog = [
 	{type: "caption", value:"Script reflow test"},
 	{type:"colours", background:"ORANGE RED", text:"white"},
@@ -27,6 +27,7 @@ function action(dialog, label){
 	else scriptResult("Reflow failed");
 	consoleClose(name);
 	}
+
 
 
 
